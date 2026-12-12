@@ -1,55 +1,62 @@
 # Threat Model & Security Analysis
 
-This threat model outlines potential attack vectors, threat actors, security assumptions, and mitigations across the engine (PRD Section 17 & 26).
+This document outlines TrustLedger's trust boundaries, threat actors, implemented mitigations, and explicit limitations.
 
-## Threat Actors
+## Trust Boundaries
 
-1. **External Attackers**: Attempting privilege escalation, SQL injection, cross-tenant data access, or resource theft.
-2. **Malicious Insiders / Compromised Tenants**: Users attempting to forge credentials, bypass departmental restrictions, or access neighboring tenant data.
-3. **Privileged Database Administrators (DBAs)**: Operators with direct PostgreSQL access attempting to tamper with historical evidence or delete incriminating audit events.
+1. **Untrusted Network / Caller Boundary**: HTTP headers (`x-user-*`, `x-tenant-*`, `x-request-id`), query parameters, and JSON payloads are untrusted until verified by a trusted identity adapter and validated against strict schemas.
+2. **Application & Policy Engine Boundary**: `identityMiddleware`, `authorize`, `RbacEngine`, `AbacEngine`, and `AuthorizationEngine` execute inside the service process.
+3. **Database Storage Boundary**: PostgreSQL stores `audit_events`, `audit_chain_heads`, `audit_checkpoints`, and control-plane metadata. Privileged DBAs or host-level root users sit *inside* the storage boundary unless external WORM checkpointing is configured.
 
 ## Threat Analysis & Mitigations
 
-### 1. Privilege Escalation & Cross-Tenant Access
-- **Threat**: An attacker manipulates request headers (e.g. `x-tenant-id`, `x-user-roles`) to access records from another tenant.
+### 1. Identity Spoofing & Authentication Bypass
+- **Threat**: Callers forge `x-user-id`, `x-user-roles`, or `x-tenant-id` headers, send `alg: none` JWTs, or use expired/tampered bearer tokens.
 - **Mitigation**:
-  - `HybridAuthorizationEngine` enforces strict tenant isolation: if `resource.tenantId != tenant.tenantId`, request is immediately denied with 403.
-  - Fail-closed evaluation: if role bindings or policies do not explicitly grant access, default decision is `DENY`.
+  - `identityMiddleware` fails closed to `anonymous` with zero roles unless a trusted resolver is configured.
+  - `createJwtIdentityAdapter` strictly enforces `alg === 'HS256'`, checks `exp`, `nbf`, `iss`, `aud`, and verifies signatures using `crypto.timingSafeEqual`.
+  - `createApiKeyIdentityAdapter` compares API keys in constant time.
+  - `allowInsecureDemoIdentity` is hard-blocked (`ConfigurationError`) whenever `NODE_ENV=production`.
 
-### 2. SQL Injection in Audit Store
-- **Threat**: Attackers supply malicious characters in correlation IDs, user IDs, or payloads to execute unauthorized SQL statements.
+### 2. Privilege Escalation, Permission Confusion & Cross-Tenant Access
+- **Threat**: A principal with `invoice:read` attempts to access `patient` resources, a principal token from `tenant-a` accesses `tenant-b`, or a suspended/pending tenant continues issuing requests.
 - **Mitigation**:
-  - `PostgresAuditStore` exclusively utilizes parameterized queries (`$1, $2, ...`) for all statements.
-  - No string concatenation is used in query building.
+  - `AuthorizationEngine` enforces tenant boundary checks on both `resource.tenantId` and `subject.tenantId`, and rejects `suspended` and `pending` tenants.
+  - `RbacEngine` isolates `principal.roles` to matching `principal.tenantId` and evaluates resource matching strictly against the target resource rather than conflating mismatched `action` prefixes.
+  - Explicit `DENY` in either RBAC or ABAC overrides any `ALLOW` rules.
 
-### 3. Log Tampering (Modification, Deletion, Reordering)
-- **Threat**: An attacker modifies an audit log row (e.g. changing `decision: 'DENY'` to `'ALLOW'`) or removes a record of an unauthorized export.
+### 3. Policy Engine Abuse (Prototype Traversal, ReDoS, Cache Exhaustion)
+- **Threat**: Crafted policy conditions traverse `__proto__`/`constructor`/`prototype`, trigger catastrophic regex backtracking (ReDoS), or flood the ABAC cache via unique `correlationId` values.
 - **Mitigation**:
-  - Records are linked via SHA-256 cryptographic hashes:
-    $$\text{event\_hash} = \text{SHA256}(\text{canonical\_json}(\text{event}) \parallel \text{"\|"} \parallel \text{previous\_hash})$$
-  - Any modification produces a hash mismatch.
-  - Any deletion breaks the successor's `previous_hash` pointer.
-  - Any reordering breaks the chain.
-  - `AuditChainVerifier` isolates and alerts on the exact first tampered record.
+  - `resolvePath` rejects `__proto__`, `constructor`, and `prototype`, and checks `Object.prototype.hasOwnProperty`.
+  - `isSafeRegexPattern` bounds regex/input lengths and blocks nested quantifiers.
+  - `AbacEngine` excludes transient `requestId`/`correlationId` from cache keys and caps cache size with LRU eviction.
 
-### 4. Privileged Database Administrator Threat
-- **Threat**: A rogue DBA rewrites historical rows and recalculates the SHA-256 hashes sequentially to create an alternative consistent chain.
+### 4. Concurrent Multi-Process Chain Forking & Ordering Ambiguity
+- **Threat**: Multiple service instances concurrently writing to the same tenant's audit chain read stale `last_hash` values or collide on millisecond timestamps.
 - **Mitigation**:
-  - PRD Section 17 explicitly documents: *hash chaining provides tamper evidence, not absolute immutability against an attacker who controls the complete storage boundary*.
-  - `CheckpointManager` generates periodic signed checkpoints that are exported outside PostgreSQL to external WORM storage (e.g., S3 Object Lock, GCP Bucket Lock, KMS-signed ledgers).
-  - A DBA cannot alter external checkpoints without alerting security monitors.
+  - `PostgresAuditStore.appendEventAtomic` executes `pg_advisory_xact_lock(hashtextextended(tenant_id, 0))`, `SELECT ... FOR UPDATE` on `audit_chain_heads`, `computeEventHash`, `INSERT`, and chain-head update inside one serialized transaction.
+  - Monotonic per-tenant `sequence_number` guarantees deterministic replay ordering.
 
-### 5. Sensitive Data & Credential Leakage in Audit Trails
-- **Threat**: Audit records accidentally store passwords, bearer tokens, API keys, or patient PII.
+### 5. Audit Log Tampering (Modification, Middle/Tail Deletion, Insertion, Reordering)
+- **Threat**: Attackers modify payloads/decisions, delete intermediate records, truncate the tail of the stream, wipe a tenant's events, insert rogue entries, or reorder rows.
 - **Mitigation**:
-  - `DataMasker` runs recursively before event serialization.
-  - Automatic scrubbing of passwords, authorization headers, JWTs, and credit card PANs.
-  - Deterministic pseudonymization with HMAC-SHA256 allows correlation without storing raw identifiers.
-  - Fail-closed mode: if an unhandled masking exception occurs, payload is completely redacted.
+  - Each event computes `SHA256(canonical_json(event_without_hash_fields) + "|" + previous_hash)`.
+  - `AuditChainVerifier` checks genesis, predecessor linkage, recalculated SHA-256 hashes, `audit_chain_heads.event_count` / `last_hash` (catching tail deletion and total wipes), and anchored `audit_checkpoints`.
 
-### 6. Concurrent Writer Race Conditions on Chain Heads
-- **Threat**: Simultaneous incoming requests for the same tenant result in competing chain heads and orphaned branches.
+### 6. Privileged DBA Full-Chain Rewrite (Explicit Limitation)
+- **Limitation**: Hash chaining provides **tamper evidence**, *not* absolute physical immutability. An attacker with full write access to PostgreSQL who rewrites historical rows *and* recomputes `audit_events` hashes and `audit_chain_heads` could produce an internally consistent database-only chain.
+- **Mitigation**: Enable `CheckpointManager` with a strong `CHECKPOINT_SIGNING_SECRET` (`HMAC-SHA256`) and replicate checkpoints/logs to independently controlled Write-Once-Read-Many (WORM) storage (e.g., S3 Object Lock, GCS Bucket Lock, or an external append-only log sink).
+
+### 7. Sensitive Data & Secret Leakage
+- **Threat**: Passwords, JWTs, API keys, credit cards, SSNs, or `DATABASE_URL` credentials leak into audit payloads, application logs, or 403 error responses.
 - **Mitigation**:
-  - `PostgresAuditStore` acquires PostgreSQL advisory transaction locks (`pg_advisory_xact_lock(hashtext(tenant_id))`) during append.
-  - `MemoryAuditStore` implements per-tenant promise mutex locks.
-  - High concurrency test verifies 100% linear integrity across 50 simultaneous writers.
+  - `DataMasker` scrubs sensitive keys, emails, PANs (preserving last 4 digits), SSNs, JWTs, Bearer tokens, secret prefixes, query params, and DB URL passwords before persistence, failing closed on unhandled errors.
+  - `StructuredLogger` automatically redacts DB passwords and sensitive keys.
+  - Production mode rejects missing/default `MASKING_PSEUDONYMIZATION_KEY` and `CHECKPOINT_SIGNING_SECRET`, and suppresses internal policy traces in `403` responses by default.
+
+### 8. Desktop Console XSS, CSRF & DoS
+- **Threat**: Untrusted audit event strings execute HTML/JS in the operator's browser, external sites hit localhost APIs via wildcard CORS, or large request bodies exhaust memory.
+- **Mitigation**:
+  - `ui.html` escapes all rendered strings (`escapeHtml`) and avoids raw HTML injection.
+  - `desktop-app/src/server.ts` enforces Content-Security-Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, removes `Access-Control-Allow-Origin: *`, and caps request bodies at 256 KB.

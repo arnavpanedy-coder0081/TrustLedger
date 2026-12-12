@@ -1,6 +1,108 @@
-import type { Decision, DecisionEffect, DecisionTrace } from '@role-audit/core';
+import {
+  type Decision,
+  type DecisionEffect,
+  type DecisionTrace,
+  canonicalJson,
+  PolicyValidationError
+} from '@role-audit/core';
 import { matchesWildcard } from '@role-audit/rbac';
 import type { Policy, PolicyCondition, EvaluationContext, ConditionOperator } from './types.js';
+
+const DISALLOWED_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
+const VALID_OPERATORS = new Set<ConditionOperator>([
+  'equals',
+  'eq',
+  'notEquals',
+  'neq',
+  'in',
+  'notIn',
+  'contains',
+  'greaterThan',
+  'gt',
+  'greaterThanOrEqual',
+  'gte',
+  'lessThan',
+  'lt',
+  'lessThanOrEqual',
+  'lte',
+  'matches',
+  'exists',
+  'timeWindow',
+  'cidrMatches'
+]);
+
+const MAX_REGEX_LENGTH = 256;
+const MAX_REGEX_INPUT_LENGTH = 4096;
+const NESTED_QUANTIFIER_REGEX = /(\([^)]*[+*][^)]*\)|\[[^\]]*[+*][^\]]*\])[+*?{]/;
+
+export function isSafeRegexPattern(pattern: string): boolean {
+  if (!pattern || pattern.length > MAX_REGEX_LENGTH) {
+    return false;
+  }
+  if (NESTED_QUANTIFIER_REGEX.test(pattern)) {
+    return false;
+  }
+  try {
+    new RegExp(pattern);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function normalizeIp(ip: string): string {
+  const trimmed = ip.trim();
+  if (trimmed.startsWith('::ffff:')) {
+    return trimmed.slice(7);
+  }
+  return trimmed;
+}
+
+function parseIpv4ToUint32(ip: string): number | null {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return null;
+  let result = 0;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/.test(part)) return null;
+    const num = Number(part);
+    if (num < 0 || num > 255) return null;
+    result = (result << 8) | num;
+  }
+  return result >>> 0;
+}
+
+export function matchIpOrCidr(actualIpRaw: string, targetPatternRaw: string): boolean {
+  const actualIp = normalizeIp(actualIpRaw);
+  const targetPattern = normalizeIp(targetPatternRaw);
+
+  if (targetPattern === '*' || actualIp === targetPattern) {
+    return true;
+  }
+
+  if (targetPattern.endsWith('.*')) {
+    const prefix = targetPattern.slice(0, -1);
+    return actualIp.startsWith(prefix);
+  }
+
+  const slashIdx = targetPattern.indexOf('/');
+  if (slashIdx !== -1) {
+    const networkStr = targetPattern.slice(0, slashIdx);
+    const prefixBitsStr = targetPattern.slice(slashIdx + 1);
+    if (!/^\d{1,2}$/.test(prefixBitsStr)) return false;
+    const prefixBits = Number(prefixBitsStr);
+    if (prefixBits < 0 || prefixBits > 32) return false;
+
+    const actualNum = parseIpv4ToUint32(actualIp);
+    const networkNum = parseIpv4ToUint32(networkStr);
+    if (actualNum === null || networkNum === null) return false;
+
+    if (prefixBits === 0) return true;
+    const mask = (~0 << (32 - prefixBits)) >>> 0;
+    return (actualNum & mask) === (networkNum & mask);
+  }
+
+  return false;
+}
 
 export function resolvePath(path: string, obj: unknown): unknown {
   if (!obj || typeof obj !== 'object' || !path) {
@@ -9,7 +111,14 @@ export function resolvePath(path: string, obj: unknown): unknown {
   const parts = path.split('.');
   let current: any = obj;
   for (const part of parts) {
-    if (current === null || current === undefined || typeof current !== 'object') {
+    if (
+      !part ||
+      DISALLOWED_PATH_SEGMENTS.has(part) ||
+      current === null ||
+      current === undefined ||
+      typeof current !== 'object' ||
+      !Object.prototype.hasOwnProperty.call(current, part)
+    ) {
       return undefined;
     }
     current = current[part];
@@ -38,13 +147,16 @@ export function evaluateCondition(
   switch (op) {
     case 'equals':
     case 'eq':
-      if (typeof actualVal === 'object' && typeof targetVal === 'object') {
-        return JSON.stringify(actualVal) === JSON.stringify(targetVal);
+      if (typeof actualVal === 'object' && actualVal !== null && typeof targetVal === 'object' && targetVal !== null) {
+        return canonicalJson(actualVal) === canonicalJson(targetVal);
       }
       return actualVal === targetVal;
 
     case 'notEquals':
     case 'neq':
+      if (typeof actualVal === 'object' && actualVal !== null && typeof targetVal === 'object' && targetVal !== null) {
+        return canonicalJson(actualVal) !== canonicalJson(targetVal);
+      }
       return actualVal !== targetVal;
 
     case 'in':
@@ -60,7 +172,10 @@ export function evaluateCondition(
       if (Array.isArray(targetVal)) {
         return !targetVal.includes(actualVal);
       }
-      return true;
+      if (typeof targetVal === 'string' && typeof actualVal === 'string') {
+        return !targetVal.includes(actualVal);
+      }
+      return false;
 
     case 'contains':
       if (Array.isArray(actualVal)) {
@@ -73,22 +188,25 @@ export function evaluateCondition(
 
     case 'greaterThan':
     case 'gt':
-      return typeof actualVal === 'number' && typeof targetVal === 'number' && actualVal > targetVal;
+      return typeof actualVal === 'number' && Number.isFinite(actualVal) && typeof targetVal === 'number' && Number.isFinite(targetVal) && actualVal > targetVal;
 
     case 'greaterThanOrEqual':
     case 'gte':
-      return typeof actualVal === 'number' && typeof targetVal === 'number' && actualVal >= targetVal;
+      return typeof actualVal === 'number' && Number.isFinite(actualVal) && typeof targetVal === 'number' && Number.isFinite(targetVal) && actualVal >= targetVal;
 
     case 'lessThan':
     case 'lt':
-      return typeof actualVal === 'number' && typeof targetVal === 'number' && actualVal < targetVal;
+      return typeof actualVal === 'number' && Number.isFinite(actualVal) && typeof targetVal === 'number' && Number.isFinite(targetVal) && actualVal < targetVal;
 
     case 'lessThanOrEqual':
     case 'lte':
-      return typeof actualVal === 'number' && typeof targetVal === 'number' && actualVal <= targetVal;
+      return typeof actualVal === 'number' && Number.isFinite(actualVal) && typeof targetVal === 'number' && Number.isFinite(targetVal) && actualVal <= targetVal;
 
     case 'matches':
       if (typeof actualVal !== 'string' || typeof targetVal !== 'string') {
+        return false;
+      }
+      if (actualVal.length > MAX_REGEX_INPUT_LENGTH || !isSafeRegexPattern(targetVal)) {
         return false;
       }
       try {
@@ -98,21 +216,37 @@ export function evaluateCondition(
         return false;
       }
 
-    case 'exists':
-      return actualVal !== undefined && actualVal !== null && actualVal !== '';
+    case 'exists': {
+      const exists = actualVal !== undefined && actualVal !== null && actualVal !== '';
+      return targetVal === false ? !exists : exists;
+    }
 
     case 'timeWindow': {
       if (typeof targetVal !== 'string') return false;
-      const [startStr, endStr] = targetVal.split('-');
-      if (!startStr || !endStr) return false;
+      const parts = targetVal.split('-');
+      if (parts.length !== 2) return false;
+      const [startStr, endStr] = parts as [string, string];
+      const timeRe = /^(\d{1,2}):(\d{2})$/;
+      const startMatch = timeRe.exec(startStr.trim());
+      const endMatch = timeRe.exec(endStr.trim());
+      if (!startMatch || !endMatch) return false;
 
-      const date = context.request?.timestamp ? new Date(context.request.timestamp as string) : new Date();
+      const startH = Number(startMatch[1]);
+      const startM = Number(startMatch[2]);
+      const endH = Number(endMatch[1]);
+      const endM = Number(endMatch[2]);
+      if (startH > 23 || startM > 59 || endH > 23 || endM > 59) return false;
+
+      const rawTs =
+        typeof actualVal === 'string' || actualVal instanceof Date
+          ? actualVal
+          : (context.request?.timestamp as string | undefined);
+      const date = rawTs ? new Date(rawTs) : new Date();
+      if (Number.isNaN(date.getTime())) return false;
+
       const currentMinutes = date.getUTCHours() * 60 + date.getUTCMinutes();
-
-      const [startH, startM] = startStr.split(':').map(Number);
-      const [endH, endM] = endStr.split(':').map(Number);
-      const startMinutes = (startH ?? 0) * 60 + (startM ?? 0);
-      const endMinutes = (endH ?? 0) * 60 + (endM ?? 0);
+      const startMinutes = startH * 60 + startM;
+      const endMinutes = endH * 60 + endM;
 
       if (startMinutes <= endMinutes) {
         return currentMinutes >= startMinutes && currentMinutes <= endMinutes;
@@ -125,14 +259,7 @@ export function evaluateCondition(
       if (typeof actualVal !== 'string' || typeof targetVal !== 'string') {
         return false;
       }
-      if (targetVal === '*' || actualVal === targetVal) {
-        return true;
-      }
-      if (targetVal.endsWith('.*')) {
-        const prefix = targetVal.slice(0, -1);
-        return actualVal.startsWith(prefix);
-      }
-      return actualVal === targetVal;
+      return matchIpOrCidr(actualVal, targetVal);
     }
 
     default:
@@ -144,31 +271,56 @@ export class AbacEngine {
   private policies = new Map<string, Policy>();
   private cache = new Map<string, { decision: Decision; expiresAt: number }>();
   private cacheTtlMs = 60000;
+  private maxCacheSize = 1000;
 
-  constructor(options?: { cacheTtlMs?: number }) {
+  constructor(options?: { cacheTtlMs?: number; maxCacheSize?: number }) {
     if (options?.cacheTtlMs !== undefined) {
       this.cacheTtlMs = options.cacheTtlMs;
+    }
+    if (options?.maxCacheSize !== undefined && options.maxCacheSize > 0) {
+      this.maxCacheSize = options.maxCacheSize;
     }
   }
 
   public registerPolicy(policy: Policy): void {
-    if (!policy.policyId.trim()) {
+    if (!policy || typeof policy.policyId !== 'string' || !policy.policyId.trim()) {
       throw new TypeError('Policy ID must not be empty');
     }
     if (!Number.isInteger(policy.version) || policy.version < 1) {
       throw new TypeError('Policy version must be a positive integer');
     }
-    if (!Array.isArray(policy.actions) || policy.actions.length === 0 || policy.actions.some((action) => !action.trim())) {
+    const upperEffect = typeof policy.effect === 'string' ? policy.effect.toUpperCase() : '';
+    if (upperEffect !== 'ALLOW' && upperEffect !== 'DENY') {
+      throw new PolicyValidationError('Policy effect must be ALLOW or DENY');
+    }
+    if (!Array.isArray(policy.actions) || policy.actions.length === 0 || policy.actions.some((action) => typeof action !== 'string' || !action.trim())) {
       throw new TypeError('Policy must define at least one non-empty action');
     }
-    if (policy.resources?.some((resource) => !resource.trim())) {
+    if (policy.resources?.some((resource) => typeof resource !== 'string' || !resource.trim())) {
       throw new TypeError('Policy resources must not contain empty values');
     }
-    if (policy.conditions?.some((condition) => !condition.attribute.trim())) {
-      throw new TypeError('Policy condition attributes must not be empty');
+    if (policy.priority !== undefined && (!Number.isFinite(policy.priority))) {
+      throw new PolicyValidationError('Policy priority must be a finite number');
+    }
+    if (policy.conditions) {
+      for (const condition of policy.conditions) {
+        if (!condition.attribute || !condition.attribute.trim()) {
+          throw new TypeError('Policy condition attributes must not be empty');
+        }
+        const segments = condition.attribute.split('.');
+        if (segments.some((s) => DISALLOWED_PATH_SEGMENTS.has(s))) {
+          throw new PolicyValidationError(`Forbidden attribute path segment in "${condition.attribute}"`);
+        }
+        if (!VALID_OPERATORS.has(condition.operator)) {
+          throw new PolicyValidationError(`Unsupported ABAC condition operator: "${condition.operator}"`);
+        }
+        if (condition.operator === 'matches' && typeof condition.value === 'string' && !isSafeRegexPattern(condition.value)) {
+          throw new PolicyValidationError(`Unsafe or invalid regex pattern in condition "${condition.attribute}"`);
+        }
+      }
     }
 
-    this.policies.set(`${policy.policyId}:v${policy.version}`, policy);
+    this.policies.set(`${policy.policyId}:v${policy.version}`, { ...policy });
     this.clearCache();
   }
 
@@ -178,26 +330,100 @@ export class AbacEngine {
     }
   }
 
-  public getPolicies(): Policy[] {
-    return Array.from(this.policies.values());
+  public removePolicy(policyId: string, version?: number): number {
+    let removed = 0;
+    if (version !== undefined) {
+      if (this.policies.delete(`${policyId}:v${version}`)) {
+        removed = 1;
+      }
+    } else {
+      for (const key of Array.from(this.policies.keys())) {
+        if (key.startsWith(`${policyId}:v`)) {
+          this.policies.delete(key);
+          removed++;
+        }
+      }
+    }
+    if (removed > 0) {
+      this.clearCache();
+    }
+    return removed;
+  }
+
+  public setPolicyDisabled(policyId: string, version: number, disabled: boolean): boolean {
+    const key = `${policyId}:v${version}`;
+    const existing = this.policies.get(key);
+    if (!existing) return false;
+    this.policies.set(key, { ...existing, disabled });
+    this.clearCache();
+    return true;
+  }
+
+  public getPolicies(tenantId?: string): Policy[] {
+    const all = Array.from(this.policies.values());
+    if (!tenantId || tenantId === '*') {
+      return all;
+    }
+    return all.filter((p) => !p.tenantId || p.tenantId === '*' || p.tenantId === tenantId);
   }
 
   public clearCache(): void {
     this.cache.clear();
   }
 
+  private buildCacheKey(context: EvaluationContext): string {
+    const req = context.request
+      ? {
+          ip: context.request.ip,
+          userAgent: context.request.userAgent,
+          httpMethod: context.request.httpMethod,
+          httpPath: context.request.httpPath,
+          timestamp: context.request.timestamp
+        }
+      : undefined;
+
+    return canonicalJson({
+      subject: context.subject,
+      tenant: context.tenant,
+      action: context.action,
+      resource: context.resource,
+      request: req,
+      environment: context.environment,
+      device: context.device
+    });
+  }
+
+  private setCacheEntry(key: string, decision: Decision, expiresAt: number): void {
+    if (this.cache.has(key)) {
+      this.cache.delete(key);
+    } else if (this.cache.size >= this.maxCacheSize) {
+      // Evict oldest entry (Map preserves insertion order)
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.cache.delete(oldestKey);
+      }
+    }
+    this.cache.set(key, { decision, expiresAt });
+  }
+
   public evaluate(context: EvaluationContext): Decision {
     const tenantId = context.tenant.tenantId;
     const action = context.action;
     const resourceType = context.resource?.type || '*';
-    const resourceId = context.resource?.id || '*';
-    // Policies can inspect any context field (including IP, device, and custom
-    // attributes), so key the cache on the complete evaluation context.
-    const cacheKey = JSON.stringify(context);
-    const cached = this.cache.get(cacheKey);
+
+    const cacheKey = this.cacheTtlMs > 0 ? this.buildCacheKey(context) : '';
     const now = Date.now();
-    if (cached && cached.expiresAt > now) {
-      return { ...cached.decision, timestamp: new Date(now).toISOString() };
+    if (this.cacheTtlMs > 0) {
+      const cached = this.cache.get(cacheKey);
+      if (cached) {
+        if (cached.expiresAt > now) {
+          // Refresh LRU position
+          this.cache.delete(cacheKey);
+          this.cache.set(cacheKey, cached);
+          return { ...cached.decision, timestamp: new Date(now).toISOString() };
+        }
+        this.cache.delete(cacheKey);
+      }
     }
 
     // Filter relevant policies
@@ -304,10 +530,7 @@ export class AbacEngine {
     }
 
     if (this.cacheTtlMs > 0) {
-      this.cache.set(cacheKey, {
-        decision: result,
-        expiresAt: now + this.cacheTtlMs
-      });
+      this.setCacheEntry(cacheKey, result, now + this.cacheTtlMs);
     }
 
     return result;

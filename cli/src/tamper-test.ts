@@ -134,6 +134,24 @@ export async function runTamperAttackSuite(): Promise<boolean> {
     }
   }
 
+  // --- Attack 5: Tail Deletion Attack ---
+  {
+    process.stdout.write('Scenario 5: Tail Deletion Attack (truncating last event #5)... ');
+    const { store, verifier } = await createBaselineChain('tenant-tail-delete');
+    const events = await store.getEvents('tenant-tail-delete');
+    const tailEvent = events[events.length - 1]!;
+
+    store.tamperDeleteEvent(tailEvent.audit_id);
+
+    const result = await verifier.verifyTenantChain('tenant-tail-delete');
+    if (!result.verified && result.first_broken_link?.reason === 'COUNT_MISMATCH') {
+      console.log(`DETECTED! Tail truncation flagged (${result.first_broken_link.reason})`);
+    } else {
+      console.log('FAILED: Tail deletion went undetected!');
+      allPassed = false;
+    }
+  }
+
   console.log('\n=============================================================');
   console.log(allPassed ? '>>> ALL TAMPERING ATTACK FIXTURES SUCCESSFULLY DETECTED <<<' : '>>> SOME TAMPERING DETECTIONS FAILED <<<');
   console.log('=============================================================\n');

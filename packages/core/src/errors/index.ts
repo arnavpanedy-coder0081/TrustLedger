@@ -85,3 +85,24 @@ export class PolicyValidationError extends RoleAuditError {
     super(message, 'POLICY_VALIDATION_ERROR', 400);
   }
 }
+
+export class InputValidationError extends RoleAuditError {
+  public readonly field?: string;
+
+  constructor(message: string, field?: string) {
+    super(message, 'INPUT_VALIDATION_ERROR', 400);
+    this.field = field;
+  }
+}
+
+export class AuthenticationError extends RoleAuditError {
+  constructor(message = 'Authentication required or credentials invalid') {
+    super(message, 'AUTHENTICATION_REQUIRED', 401);
+  }
+}
+
+export class ConfigurationError extends RoleAuditError {
+  constructor(message: string) {
+    super(message, 'CONFIGURATION_ERROR', 500);
+  }
+}

@@ -41,8 +41,32 @@ export class AuthorizationEngine {
     const traces: DecisionTrace[] = [];
 
     // 1. Multi-Tenant Isolation Enforcement (PRD Section 6.5)
-    if (this.enforceTenantIsolation && context.resource?.tenantId) {
+    if (this.enforceTenantIsolation) {
+      if (!context.tenant?.tenantId || !context.tenant.tenantId.trim()) {
+        return {
+          effect: 'DENY',
+          reason: 'Tenant isolation violation: caller tenantId is missing',
+          traces: [{ effect: 'DENY', reason: 'Missing tenant context' }],
+          timestamp
+        };
+      }
+
       if (
+        context.subject.tenantId &&
+        context.subject.tenantId !== '*' &&
+        context.tenant.tenantId !== '*' &&
+        context.subject.tenantId !== context.tenant.tenantId
+      ) {
+        return {
+          effect: 'DENY',
+          reason: `Cross-tenant principal denied: principal belongs to tenant "${context.subject.tenantId}", caller tenant is "${context.tenant.tenantId}"`,
+          traces: [{ effect: 'DENY', reason: 'Principal cross-tenant boundary enforcement' }],
+          timestamp
+        };
+      }
+
+      if (
+        context.resource?.tenantId &&
         context.resource.tenantId !== context.tenant.tenantId &&
         context.tenant.tenantId !== '*'
       ) {
@@ -60,15 +84,15 @@ export class AuthorizationEngine {
       }
     }
 
-    // 2. Tenant Status Check
-    if (context.tenant.status === 'suspended') {
+    // 2. Tenant Status Check (fail closed for suspended or pending tenants)
+    if (context.tenant.status === 'suspended' || context.tenant.status === 'pending') {
       return {
         effect: 'DENY',
-        reason: `Access denied: tenant "${context.tenant.tenantId}" is currently suspended`,
+        reason: `Access denied: tenant "${context.tenant.tenantId}" is currently ${context.tenant.status}`,
         traces: [
           {
             effect: 'DENY',
-            reason: 'Tenant account suspended'
+            reason: `Tenant account ${context.tenant.status}`
           }
         ],
         timestamp

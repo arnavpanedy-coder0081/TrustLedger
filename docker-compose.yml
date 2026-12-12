@@ -1,21 +1,19 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: role_audit_postgres
-    restart: always
+    container_name: trustledger_postgres
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: role_audit_db
+      POSTGRES_USER: ${POSTGRES_USER:-trustledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdev-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-trustledger_db}
     ports:
-      - '5432:5432'
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres -d role_audit_db']
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-trustledger} -d ${POSTGRES_DB:-trustledger_db}']
       interval: 5s
       timeout: 5s
       retries: 5
@@ -24,16 +22,26 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: role_audit_express_app
+    container_name: trustledger_api
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      PORT: 3000
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/role_audit_db
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-3000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-trustledger}:${POSTGRES_PASSWORD:-localdev-change-me}@postgres:5432/${POSTGRES_DB:-trustledger_db}
+      JWT_SECRET: ${JWT_SECRET:-replace-this-with-a-real-32-byte-secret-in-env}
+      CHECKPOINT_SIGNING_SECRET: ${CHECKPOINT_SIGNING_SECRET:-replace-this-with-a-real-32-byte-checkpoint-key}
+      MASKING_PSEUDONYMIZATION_KEY: ${MASKING_PSEUDONYMIZATION_KEY:-replace-this-with-a-real-32-byte-masking-key}
     ports:
-      - '3000:3000'
+      - '${PORT:-3000}:3000'
+    healthcheck:
+      test: ['CMD-SHELL', 'node -e "fetch(\"http://127.0.0.1:3000/health\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"']
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
 volumes:
   pgdata:

@@ -9,8 +9,8 @@
     "examples/*"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "node node_modules/typescript/bin/tsc -p tsconfig.build.json",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "build:exe": "node scripts/build-exe.js",
     "test": "node node_modules/vitest/vitest.mjs run",
     "test:watch": "node node_modules/vitest/vitest.mjs",
@@ -32,8 +32,7 @@
     "postject": "^1.0.0-alpha.6",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vite": "^6.4.5",
-    "vitest": "^4.1.12"
+    "vitest": "^2.1.8"
   },
   "keywords": [
     "rbac",

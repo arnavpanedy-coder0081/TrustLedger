@@ -2,7 +2,11 @@ import {
   type AuditCheckpoint,
   type AuditStore,
   generateUuid,
-  hmacSha256
+  hmacSha256,
+  sha256,
+  timingSafeEqualString,
+  validateConfiguredSecret,
+  defaultLogger
 } from '@role-audit/core';
 
 export class CheckpointManager {
@@ -10,11 +14,17 @@ export class CheckpointManager {
   private signingSecret?: string;
 
   constructor(store: AuditStore, signingSecret?: string) {
-    if (!signingSecret || Buffer.byteLength(signingSecret, 'utf8') < 32) {
-      throw new Error('Checkpoint signing secret must be configured and at least 32 bytes long');
-    }
     this.store = store;
-    this.signingSecret = signingSecret;
+    const configured = signingSecret ?? process.env.CHECKPOINT_SIGNING_SECRET;
+    this.signingSecret = validateConfiguredSecret(configured, 'CHECKPOINT_SIGNING_SECRET', {
+      requiredInProduction: true,
+      minLength: 16
+    });
+    if (!this.signingSecret) {
+      defaultLogger.warn(
+        'CheckpointManager initialized without HMAC signingSecret; checkpoints use unkeyed SHA-256 digests and are suitable for local dev only'
+      );
+    }
   }
 
   /**
@@ -30,7 +40,9 @@ export class CheckpointManager {
     const createdAt = new Date().toISOString();
 
     const signaturePayload = `${checkpointId}|${tenantId}|${head.event_count}|${head.last_audit_id}|${head.last_hash}|${createdAt}`;
-    const signature = hmacSha256(this.signingSecret!, signaturePayload);
+    const signature = this.signingSecret
+      ? hmacSha256(this.signingSecret, signaturePayload)
+      : sha256(signaturePayload);
 
     const checkpoint: AuditCheckpoint = {
       checkpoint_id: checkpointId,
@@ -39,7 +51,8 @@ export class CheckpointManager {
       last_audit_id: head.last_audit_id,
       last_hash: head.last_hash,
       created_at: createdAt,
-      signature
+      signature,
+      signature_algorithm: this.signingSecret ? 'HMAC-SHA256' : 'SHA256-UNKEYED'
     };
 
     if (this.store.saveCheckpoint) {
@@ -50,12 +63,20 @@ export class CheckpointManager {
   }
 
   /**
-   * Validates if a checkpoint signature is mathematically authentic.
+   * Validates if a checkpoint signature is mathematically authentic using constant-time comparison.
    */
   public verifyCheckpointSignature(checkpoint: AuditCheckpoint): boolean {
+    if (!checkpoint.signature) {
+      return false;
+    }
+    if (checkpoint.signature_algorithm === 'HMAC-SHA256' && !this.signingSecret) {
+      return false;
+    }
     const signaturePayload = `${checkpoint.checkpoint_id}|${checkpoint.tenant_id}|${checkpoint.event_count}|${checkpoint.last_audit_id}|${checkpoint.last_hash}|${checkpoint.created_at}`;
-    const expectedSig = hmacSha256(this.signingSecret!, signaturePayload);
+    const expectedSig = this.signingSecret
+      ? hmacSha256(this.signingSecret, signaturePayload)
+      : sha256(signaturePayload);
 
-    return checkpoint.signature === expectedSig;
+    return timingSafeEqualString(checkpoint.signature, expectedSig);
   }
 }

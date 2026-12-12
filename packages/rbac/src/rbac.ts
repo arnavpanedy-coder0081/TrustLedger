@@ -1,9 +1,21 @@
-import type { Principal, Decision, DecisionEffect, DecisionTrace } from '@role-audit/core';
+import {
+  type Principal,
+  type Decision,
+  type DecisionTrace,
+  PolicyValidationError
+} from '@role-audit/core';
 import type { Permission, Role, RoleBinding } from './types.js';
 
 export function parsePermissionString(permStr: string): Permission {
-  const isExplicitDeny = permStr.startsWith('!');
-  const cleanStr = isExplicitDeny ? permStr.slice(1) : permStr;
+  if (typeof permStr !== 'string' || !permStr.trim()) {
+    throw new PolicyValidationError('Permission string must not be empty');
+  }
+  const trimmed = permStr.trim();
+  const isExplicitDeny = trimmed.startsWith('!');
+  const cleanStr = isExplicitDeny ? trimmed.slice(1) : trimmed;
+  if (!cleanStr) {
+    throw new PolicyValidationError('Permission string after "!" must not be empty');
+  }
 
   const colonIdx = cleanStr.indexOf(':');
   if (colonIdx === -1) {
@@ -16,6 +28,9 @@ export function parsePermissionString(permStr: string): Permission {
 
   const resource = cleanStr.slice(0, colonIdx);
   const action = cleanStr.slice(colonIdx + 1);
+  if (!resource || !action) {
+    throw new PolicyValidationError(`Malformed permission string: "${permStr}"`);
+  }
 
   return {
     resource,
@@ -34,6 +49,8 @@ export function matchesWildcard(pattern: string, actual: string): boolean {
   }
   return false;
 }
+
+const DEFAULT_ROLE_NAMES = new Set(['viewer', 'analyst', 'manager', 'admin', 'auditor']);
 
 export class RbacEngine {
   private roles = new Map<string, Role>();
@@ -85,12 +102,79 @@ export class RbacEngine {
   }
 
   public registerRole(role: Role): void {
-    const key = role.tenantId ? `${role.tenantId}:${role.name}` : role.name;
-    this.roles.set(key, role);
+    if (!role || typeof role.name !== 'string' || !role.name.trim()) {
+      throw new PolicyValidationError('Role name must be a non-empty string');
+    }
+    if (!Array.isArray(role.permissions) || role.permissions.length === 0) {
+      throw new PolicyValidationError(`Role "${role.name}" must define at least one permission`);
+    }
+    for (const perm of role.permissions) {
+      if (typeof perm === 'string') {
+        parsePermissionString(perm);
+      } else if (!perm.resource?.trim() || !perm.action?.trim()) {
+        throw new PolicyValidationError(`Role "${role.name}" contains an invalid permission object`);
+      }
+    }
+
+    const normalizedName = role.name.trim();
+    const normalizedTenant = role.tenantId?.trim() || undefined;
+    const key = normalizedTenant ? `${normalizedTenant}:${normalizedName}` : normalizedName;
+    this.roles.set(key, {
+      ...role,
+      name: normalizedName,
+      tenantId: normalizedTenant
+    });
+  }
+
+  public deleteRole(roleName: string, tenantId?: string): boolean {
+    if (!tenantId && DEFAULT_ROLE_NAMES.has(roleName)) {
+      throw new PolicyValidationError(`Built-in role "${roleName}" cannot be deleted`);
+    }
+    const key = tenantId ? `${tenantId}:${roleName}` : roleName;
+    return this.roles.delete(key);
+  }
+
+  public listRoles(tenantId?: string): Role[] {
+    const all = Array.from(this.roles.values());
+    if (!tenantId || tenantId === '*') {
+      return all;
+    }
+    return all.filter((r) => !r.tenantId || r.tenantId === '*' || r.tenantId === tenantId);
   }
 
   public registerRoleBinding(binding: RoleBinding): void {
-    this.roleBindings.push(binding);
+    if (!binding.principalId?.trim() || !binding.roleName?.trim() || !binding.tenantId?.trim()) {
+      throw new PolicyValidationError('RoleBinding requires non-empty principalId, roleName, and tenantId');
+    }
+    if (binding.expiresAt && Number.isNaN(Date.parse(binding.expiresAt))) {
+      throw new PolicyValidationError('RoleBinding expiresAt must be a valid ISO timestamp');
+    }
+    const existsIdx = this.roleBindings.findIndex(
+      (b) =>
+        b.principalId === binding.principalId &&
+        b.roleName === binding.roleName &&
+        b.tenantId === binding.tenantId
+    );
+    if (existsIdx !== -1) {
+      this.roleBindings[existsIdx] = { ...binding };
+    } else {
+      this.roleBindings.push({ ...binding });
+    }
+  }
+
+  public revokeRoleBinding(principalId: string, roleName: string, tenantId: string): boolean {
+    const before = this.roleBindings.length;
+    this.roleBindings = this.roleBindings.filter(
+      (b) => !(b.principalId === principalId && b.roleName === roleName && b.tenantId === tenantId)
+    );
+    return this.roleBindings.length < before;
+  }
+
+  public listRoleBindings(tenantId?: string): RoleBinding[] {
+    if (!tenantId || tenantId === '*') {
+      return [...this.roleBindings];
+    }
+    return this.roleBindings.filter((b) => b.tenantId === tenantId || b.tenantId === '*');
   }
 
   public getRole(roleName: string, tenantId?: string): Role | undefined {
@@ -108,15 +192,15 @@ export class RbacEngine {
     const permissions: Permission[] = [];
 
     const resolve = (currentName: string) => {
-      if (visited.has(currentName)) {
-        return;
-      }
-      visited.add(currentName);
-
       const role = this.getRole(currentName, tenantId);
       if (!role) {
         return;
       }
+      const visitKey = `${role.tenantId ?? '*'}:${role.name}`;
+      if (visited.has(visitKey)) {
+        return;
+      }
+      visited.add(visitKey);
 
       for (const p of role.permissions) {
         if (typeof p === 'string') {
@@ -141,12 +225,27 @@ export class RbacEngine {
   }
 
   public getRolesForPrincipal(principal: Principal, tenantId: string): string[] {
-    const activeRoles = new Set<string>(principal.roles || []);
+    const activeRoles = new Set<string>();
 
-    const now = new Date().toISOString();
+    // Only apply principal.roles if principal isn't bound to a different tenant
+    const principalTenantMatches =
+      !principal.tenantId ||
+      principal.tenantId === '*' ||
+      tenantId === '*' ||
+      principal.tenantId === tenantId;
+
+    if (principalTenantMatches && Array.isArray(principal.roles)) {
+      for (const r of principal.roles) {
+        if (typeof r === 'string' && r.trim()) {
+          activeRoles.add(r.trim());
+        }
+      }
+    }
+
+    const nowMs = Date.now();
     for (const b of this.roleBindings) {
       if (b.principalId === principal.id && (b.tenantId === tenantId || b.tenantId === '*')) {
-        if (!b.expiresAt || b.expiresAt > now) {
+        if (!b.expiresAt || Date.parse(b.expiresAt) > nowMs) {
           activeRoles.add(b.roleName);
         }
       }
@@ -168,14 +267,16 @@ export class RbacEngine {
     if (userRoles.length === 0) {
       return {
         effect: 'DENY',
-        reason: 'Principal has no assigned roles',
+        reason: 'Principal has no assigned roles for this tenant',
         timestamp: new Date().toISOString(),
         traces: []
       };
     }
 
-    const actionBare = action.includes(':') ? action.split(':')[1]! : action;
-    const resourcePrefix = action.includes(':') ? action.split(':')[0]! : resource;
+    const colonIdx = action.indexOf(':');
+    const actionBare = colonIdx !== -1 ? action.slice(colonIdx + 1) : action;
+    const actionResourcePrefix = colonIdx !== -1 ? action.slice(0, colonIdx) : resource;
+    const effectiveResource = resource === '*' ? actionResourcePrefix : resource;
 
     let hasAllow = false;
     let explicitDenyReason: string | undefined;
@@ -184,16 +285,14 @@ export class RbacEngine {
       const perms = this.getEffectivePermissions(roleName, tenantId);
 
       for (const perm of perms) {
-        const resourceMatch =
-          matchesWildcard(perm.resource, resource) ||
-          matchesWildcard(perm.resource, resourcePrefix);
+        const resourceMatch = matchesWildcard(perm.resource, effectiveResource);
 
         const actionMatch =
           matchesWildcard(perm.action, action) ||
           matchesWildcard(perm.action, actionBare);
 
         if (resourceMatch && actionMatch) {
-          const matchDesc = `Role "${roleName}" permission "${perm.resource}:${perm.action}" -> ${perm.effect}`;
+          const matchDesc = `Role "${roleName}" permission "${perm.resource}:${perm.action}" -> ${perm.effect ?? 'ALLOW'}`;
           matchedConditions.push(matchDesc);
 
           traces.push({

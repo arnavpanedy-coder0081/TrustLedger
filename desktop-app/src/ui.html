@@ -3,34 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TrustLender — Identity & Audit Control Center</title>
+  <title>TrustLedger — Identity &amp; Audit Control Center</title>
   <style>
     :root {
-      --bg: #090d16;
-      --card-bg: #111827;
-      --card-border: #1f293d;
-      --hover-border: #374151;
-      --text-main: #f3f4f6;
-      --text-muted: #9ca3af;
-      --text-dim: #6b7280;
+      --bg: #080c14;
+      --surface: #0f1726;
+      --card-bg: #111b2d;
+      --card-border: #1e2d45;
+      --hover-border: #334a6e;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
       --accent: #3b82f6;
       --accent-hover: #2563eb;
+      --teal: #3dd6ae;
+      --teal-soft: rgba(61, 214, 174, 0.12);
       --success: #10b981;
       --success-bg: rgba(16, 185, 129, 0.12);
       --danger: #ef4444;
       --danger-bg: rgba(239, 68, 68, 0.12);
       --warning: #f59e0b;
       --warning-bg: rgba(245, 158, 11, 0.12);
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
       --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      --surface: #101a2a;
-      --accent-soft: rgba(61, 214, 174, .12);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      background: radial-gradient(ellipse at 12% -10%, rgba(37, 99, 235, .18), transparent 38%), var(--bg);
+      background: radial-gradient(ellipse at 12% -10%, rgba(37, 99, 235, 0.16), transparent 40%),
+                  radial-gradient(ellipse at 88% 0%, rgba(61, 214, 174, 0.08), transparent 35%),
+                  var(--bg);
       color: var(--text-main);
       font-family: var(--font-sans);
       font-size: 14px;
@@ -40,504 +43,692 @@
       flex-direction: column;
     }
 
-    /* Minimal Header */
     header {
-      border-bottom: 1px solid rgba(148, 163, 184, .12);
-      background: rgba(9, 13, 22, 0.86);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+      background: rgba(8, 12, 20, 0.88);
       backdrop-filter: blur(12px);
-      padding: 16px clamp(18px, 4vw, 56px);
+      padding: 14px clamp(16px, 3vw, 44px);
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 16px;
       position: sticky;
       top: 0;
       z-index: 50;
     }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
+    .brand { display: flex; align-items: center; gap: 12px; }
     .brand-logo {
-      width: 38px;
-      height: 38px;
-      border-radius: 12px;
-      background: linear-gradient(145deg, #55e0bb, #2787d8);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 14px;
-      color: #fff;
+      width: 38px; height: 38px; border-radius: 11px;
+      background: linear-gradient(145deg, #3dd6ae, #2563eb);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 15px; color: #fff;
+      box-shadow: 0 6px 20px rgba(37, 99, 235, 0.3);
     }
-
-    .brand-title {
-      font-weight: 720;
-      font-size: 16px;
-      letter-spacing: -0.01em;
-    }
-
+    .brand-title { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 11px; color: var(--text-dim); letter-spacing: 0.04em; }
     .brand-badge {
-      font-size: 11px;
-      padding: 2px 7px;
-      border-radius: 12px;
-      background: var(--accent-soft);
-      color: #71dfbf;
-      font-family: var(--font-mono);
+      font-size: 10px; padding: 2px 8px; border-radius: 999px;
+      background: var(--teal-soft); color: var(--teal);
+      font-family: var(--font-mono); border: 1px solid rgba(61, 214, 174, 0.25);
     }
+
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .tenant-select-wrap { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+    .tenant-select-wrap select { width: auto; min-width: 150px; padding: 5px 10px; font-size: 12px; }
 
     .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 20px;
-      font-size: 12px;
-      font-weight: 500;
-      background: var(--success-bg);
-      color: var(--success);
-      border: 1px solid rgba(16, 185, 129, 0.2);
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--success-bg); color: var(--success);
+      border: 1px solid rgba(16, 185, 129, 0.25);
     }
-
     .status-pill.tampered {
-      background: var(--danger-bg);
-      color: var(--danger);
-      border-color: rgba(239, 68, 68, 0.3);
+      background: var(--danger-bg); color: var(--danger);
+      border-color: rgba(239, 68, 68, 0.35);
     }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
-    .status-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-
-    /* Minimal Navigation Tabs */
     nav {
-      display: flex;
-      gap: 8px;
-      padding: 12px clamp(18px, 4vw, 56px);
-      background: rgba(14, 21, 34, .9);
+      display: flex; gap: 6px; padding: 10px clamp(16px, 3vw, 44px);
+      background: rgba(15, 23, 38, 0.92);
       border-bottom: 1px solid var(--card-border);
+      overflow-x: auto;
     }
 
     .nav-btn {
-      padding: 6px 14px;
-      border-radius: 9px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-muted);
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.15s ease;
+      padding: 7px 14px; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: var(--text-muted); font-size: 13px;
+      font-weight: 500; cursor: pointer; white-space: nowrap; transition: all 0.15s ease;
     }
-
-    .nav-btn:hover {
-      color: var(--text-main);
-      background: rgba(255, 255, 255, 0.04);
-    }
-
+    .nav-btn:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.04); }
     .nav-btn.active {
-      background: rgba(61, 214, 174, .1);
-      color: var(--text-main);
-      border-color: rgba(61, 214, 174, .28);
+      background: var(--teal-soft); color: var(--text-main);
+      border-color: rgba(61, 214, 174, 0.32);
     }
 
-    /* Main Container */
     main {
       flex: 1;
-      padding: 34px clamp(18px, 4vw, 56px) 48px;
-      max-width: 1500px;
+      padding: 24px clamp(16px, 3vw, 44px) 44px;
+      max-width: 1480px;
       margin: 0 auto;
       width: 100%;
     }
 
-    .view-section {
-      display: none;
-    }
+    .view-section { display: none; }
+    .view-section.active { display: block; }
 
-    .view-section.active {
-      display: block;
-    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
 
-    /* Grid & Cards */
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 18px;
+    .kpi-card {
+      background: linear-gradient(155deg, rgba(17, 27, 45, 0.98), rgba(12, 19, 32, 0.98));
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 16px 18px;
     }
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); margin-bottom: 6px; }
+    .kpi-value { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 
     .card {
-      background: linear-gradient(155deg, rgba(18, 29, 46, .97), rgba(14, 21, 34, .97));
-      border: 1px solid rgba(148, 163, 184, .14);
-      border-radius: 16px;
-      padding: 24px;
+      background: linear-gradient(155deg, rgba(17, 27, 45, 0.97), rgba(12, 19, 32, 0.97));
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 20px;
       margin-bottom: 18px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, .14);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
     }
 
     .card-title {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text-main);
-      margin-bottom: 6px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      font-size: 15px; font-weight: 600; color: var(--text-main);
+      margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
     }
+    .card-desc { font-size: 12px; color: var(--text-dim); margin-bottom: 16px; }
 
-    .card-desc {
-      font-size: 12px;
-      color: var(--text-dim);
-      margin-bottom: 16px;
-    }
-
-    /* Inputs & Form Elements */
-    .form-group {
-      margin-bottom: 14px;
-    }
-
-    label {
-      display: block;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--text-muted);
-      margin-bottom: 5px;
-    }
+    .form-group { margin-bottom: 12px; }
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+    label { display: block; font-size: 12px; font-weight: 500; color: var(--text-muted); margin-bottom: 4px; }
 
     input, select, textarea {
-      width: 100%;
-      background: #0d131f;
-      border: 1px solid var(--card-border);
-      border-radius: 9px;
-      padding: 8px 12px;
-      color: var(--text-main);
-      font-family: inherit;
-      font-size: 13px;
-      outline: none;
-      transition: border 0.15s;
+      width: 100%; background: #0a101b; border: 1px solid var(--card-border);
+      border-radius: 8px; padding: 8px 11px; color: var(--text-main);
+      font-family: inherit; font-size: 13px; outline: none; transition: border 0.15s;
     }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { font-family: var(--font-mono); font-size: 12px; resize: vertical; min-height: 80px; }
 
-    input:focus, select:focus, textarea:focus {
-      border-color: var(--accent);
-    }
-
-    textarea {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      resize: vertical;
-      min-height: 80px;
-    }
-
-    /* Buttons */
     .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 8px 16px;
-      border-radius: 6px;
-      border: 1px solid transparent;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.15s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 14px; border-radius: 7px; border: 1px solid transparent;
+      font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s ease;
     }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-secondary { background: #1c2940; color: var(--text-main); border-color: rgba(255, 255, 255, 0.08); }
+    .btn-secondary:hover:not(:disabled) { background: #263856; }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); border-color: rgba(239, 68, 68, 0.3); }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.25); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
 
-    .btn-primary {
-      background: var(--accent);
-      color: #fff;
+    .tag {
+      display: inline-block; font-size: 11px; padding: 2px 8px;
+      border-radius: 999px; font-weight: 600;
     }
+    .tag-allow, .tag-active { background: var(--success-bg); color: var(--success); }
+    .tag-deny, .tag-suspended { background: var(--danger-bg); color: var(--danger); }
+    .tag-pending, .tag-warn { background: var(--warning-bg); color: var(--warning); }
+    .tag-neutral { background: rgba(148, 163, 184, 0.14); color: var(--text-muted); }
 
-    .btn-primary:hover {
-      background: var(--accent-hover);
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--card-border); vertical-align: top; }
+    th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); font-weight: 600; }
+    tr:hover td { background: rgba(255, 255, 255, 0.015); }
+    .table-wrap { overflow-x: auto; }
+
+    .event-card {
+      background: #0a101b; border: 1px solid var(--card-border);
+      border-radius: 10px; padding: 14px; margin-bottom: 10px;
     }
-
-    .btn-secondary {
-      background: var(--card-border);
-      color: var(--text-main);
-      border-color: rgba(255, 255, 255, 0.08);
+    .event-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .hash-chain-meta {
+      display: flex; flex-direction: column; gap: 3px; font-family: var(--font-mono);
+      font-size: 11px; color: var(--text-dim); background: rgba(0, 0, 0, 0.25);
+      padding: 8px 10px; border-radius: 6px; margin-top: 8px;
     }
+    .hash-val { color: #60a5fa; word-break: break-all; }
 
-    .btn-secondary:hover {
-      background: #2a374f;
-    }
-
-    .btn-danger {
-      background: rgba(239, 68, 68, 0.15);
-      color: var(--danger);
-      border-color: rgba(239, 68, 68, 0.3);
-    }
-
-    .btn-danger:hover {
-      background: rgba(239, 68, 68, 0.25);
-    }
-
-    .btn-sm {
-      padding: 4px 10px;
-      font-size: 12px;
-    }
-
-    /* Decision Result Badge */
-    .decision-banner {
-      border-radius: 8px;
-      padding: 16px;
-      margin-top: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .decision-banner.allow {
-      background: var(--success-bg);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-    }
-
-    .decision-banner.deny {
-      background: var(--danger-bg);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-    }
-
-    .decision-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .decision-tag {
-      font-weight: 700;
-      font-size: 14px;
-      letter-spacing: 0.03em;
-    }
-
+    .decision-banner { border-radius: 8px; padding: 14px; margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .decision-banner.allow { background: var(--success-bg); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .decision-banner.deny { background: var(--danger-bg); border: 1px solid rgba(239, 68, 68, 0.3); }
+    .decision-header { display: flex; align-items: center; justify-content: space-between; }
+    .decision-tag { font-weight: 700; font-size: 14px; }
     .decision-tag.allow { color: var(--success); }
     .decision-tag.deny { color: var(--danger); }
 
     .trace-box {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      background: rgba(0, 0, 0, 0.25);
-      padding: 10px;
-      border-radius: 6px;
-      white-space: pre-wrap;
-      color: #d1d5db;
+      font-family: var(--font-mono); font-size: 12px; background: rgba(0, 0, 0, 0.28);
+      padding: 10px; border-radius: 6px; white-space: pre-wrap; color: #cbd5e1;
+      max-height: 260px; overflow: auto;
     }
 
-    /* Event Chain Table / List */
-    .event-card {
-      background: #0d131f;
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 14px;
-      margin-bottom: 12px;
-      transition: border 0.15s;
-    }
-
-    .event-card:hover {
-      border-color: var(--hover-border);
-    }
-
-    .event-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-
-    .hash-chain-meta {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--text-dim);
-      background: rgba(0, 0, 0, 0.2);
-      padding: 8px 10px;
-      border-radius: 6px;
-      margin-top: 8px;
-    }
-
-    .hash-val {
-      color: #60a5fa;
-      word-break: break-all;
-    }
-
-    .tag {
-      font-size: 11px;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-weight: 500;
-    }
-
-    .tag-allow { background: var(--success-bg); color: var(--success); }
-    .tag-deny { background: var(--danger-bg); color: var(--danger); }
-
-    /* Verification Report */
-    .verify-box {
-      border-radius: 8px;
-      padding: 20px;
-      text-align: center;
-      margin-bottom: 20px;
-    }
-
-    .verify-box.intact {
-      background: var(--success-bg);
-      border: 1px solid rgba(16, 185, 129, 0.3);
-    }
-
-    .verify-box.tampered {
-      background: var(--danger-bg);
-      border: 1px solid rgba(239, 68, 68, 0.4);
-    }
-
-    .verify-title {
-      font-size: 18px;
-      font-weight: 700;
-      margin-bottom: 6px;
-    }
-
+    .verify-box { border-radius: 10px; padding: 18px; text-align: center; margin-bottom: 16px; }
+    .verify-box.intact { background: var(--success-bg); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .verify-box.tampered { background: var(--danger-bg); border: 1px solid rgba(239, 68, 68, 0.4); }
+    .verify-title { font-size: 17px; font-weight: 700; margin-bottom: 6px; }
     .verify-title.intact { color: var(--success); }
     .verify-title.tampered { color: var(--danger); }
 
-    /* Footer */
+    .error-banner {
+      background: var(--danger-bg); border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 14px;
+      display: none;
+    }
+    .warn-note {
+      background: var(--warning-bg); border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fde68a; border-radius: 8px; padding: 10px 14px; font-size: 12px; margin-top: 10px; text-align: left;
+    }
+    .pagination-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-top: 12px; font-size: 12px; color: var(--text-muted); flex-wrap: wrap;
+    }
+    .progress-bar {
+      height: 10px; border-radius: 999px; background: #1c2940; overflow: hidden; display: flex; margin: 10px 0;
+    }
+    .progress-allow { background: var(--success); height: 100%; }
+    .progress-deny { background: var(--danger); height: 100%; }
+
+    .toast-container {
+      position: fixed; right: 20px; bottom: 20px; z-index: 100;
+      display: flex; flex-direction: column; gap: 8px; max-width: 380px;
+    }
+    .toast {
+      background: #0f172a; border: 1px solid var(--card-border); color: var(--text-main);
+      padding: 11px 14px; border-radius: 9px; font-size: 13px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+    .toast.success { border-left: 3px solid var(--success); }
+    .toast.error { border-left: 3px solid var(--danger); }
+    .toast.info { border-left: 3px solid var(--accent); }
+
     footer {
-      border-top: 1px solid var(--card-border);
-      padding: 12px 24px;
-      text-align: center;
-      font-size: 12px;
-      color: var(--text-dim);
-      background: var(--card-bg);
+      border-top: 1px solid var(--card-border); padding: 12px 24px;
+      text-align: center; font-size: 12px; color: var(--text-dim); background: var(--surface);
     }
 
-    .welcome { margin: 4px 0 24px; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
-    .eyebrow { color: #71dfbf; font: 700 11px var(--font-mono); letter-spacing: .16em; text-transform: uppercase; margin-bottom: 9px; }
-    .welcome h1 { font-size: clamp(27px, 4vw, 38px); line-height: 1.15; letter-spacing: -.045em; font-weight: 720; }
-    .welcome p { color: var(--text-muted); margin-top: 10px; max-width: 640px; font-size: 14px; }
-    .welcome-mark { font: 12px var(--font-mono); color: #a5b4c8; border: 1px solid var(--card-border); padding: 10px 14px; border-radius: 10px; white-space: nowrap; }
-    .welcome-mark span { color: #71dfbf; }
-    .nav-btn { padding: 9px 15px; }
-    @media (max-width: 720px) {
-      header { align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-      header > div:last-child { width: 100%; justify-content: space-between !important; }
-      .brand-badge { display: none; }
-      nav { overflow-x: auto; }
-      .nav-btn { white-space: nowrap; }
+    @media (max-width: 960px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .grid-2 { grid-template-columns: 1fr; }
-      .welcome { align-items: flex-start; flex-direction: column; }
-      .card { padding: 18px; }
+    }
+    @media (max-width: 640px) {
+      header { flex-direction: column; align-items: flex-start; }
+      .grid-4 { grid-template-columns: 1fr; }
+      .brand-badge { display: none; }
     }
   </style>
 </head>
 <body>
 
-  <!-- Top Minimal Bar -->
   <header>
     <div class="brand">
-      <div class="brand-logo">T</div>
+      <div class="brand-logo">TL</div>
       <div>
-        <div class="brand-title">TrustLender</div>
-        <div style="font-size:11px;color:var(--text-dim);">IDENTITY &amp; AUDIT CONTROL CENTER</div>
+        <div class="brand-title">TrustLedger</div>
+        <div class="brand-sub">IDENTITY, POLICY &amp; AUDIT CONTROL CENTER</div>
       </div>
-      <span class="brand-badge">SECURITY OPERATIONS</span>
+      <span class="brand-badge">SECURITY PLATFORM</span>
     </div>
 
-    <div style="display: flex; align-items: center; gap: 12px;">
+    <div class="header-actions">
+      <div class="tenant-select-wrap">
+        <span>Tenant:</span>
+        <select id="activeTenantSelect" onchange="onTenantChanged()"></select>
+      </div>
       <div id="chainStatusBadge" class="status-pill">
         <span class="status-dot"></span>
-        <span id="chainStatusText">Chain Integrity: Intact</span>
+        <span id="chainStatusText">Checking Integrity...</span>
       </div>
-      <button class="btn btn-secondary btn-sm" onclick="runVerifyChain()">Verify Now</button>
+      <button class="btn btn-secondary btn-sm" onclick="runVerifyChain()">Verify Chain</button>
     </div>
   </header>
 
-  <!-- Navigation -->
   <nav>
-    <button class="nav-btn active" onclick="switchTab('accessTab', this)">Policy Sandbox</button>
-    <button class="nav-btn" onclick="switchTab('auditTab', this)">Audit Stream</button>
-    <button class="nav-btn" onclick="switchTab('tamperTab', this)">Tamper Lab</button>
-    <button class="nav-btn" onclick="switchTab('maskingTab', this)">Data Masker</button>
-    <button class="nav-btn" onclick="switchTab('benchmarkTab', this)">Benchmark</button>
+    <button class="nav-btn active" onclick="switchTab('dashboardTab', this)">Security Dashboard</button>
+    <button class="nav-btn" onclick="switchTab('auditTab', this)">Audit Explorer</button>
+    <button class="nav-btn" onclick="switchTab('usersRolesTab', this)">Users &amp; Roles</button>
+    <button class="nav-btn" onclick="switchTab('policiesTab', this)">ABAC Policies</button>
+    <button class="nav-btn" onclick="switchTab('tenantsTab', this)">Tenants</button>
+    <button class="nav-btn" onclick="switchTab('tamperTab', this)">Integrity &amp; Tamper Lab</button>
+    <button class="nav-btn" onclick="switchTab('accessTab', this)">Policy Sandbox</button>
+    <button class="nav-btn" onclick="switchTab('toolsTab', this)">Masker &amp; Benchmark</button>
   </nav>
 
-  <!-- Main Views -->
   <main>
+    <div id="globalErrorBanner" class="error-banner"></div>
 
-    <div class="welcome">
-      <div>
-        <div class="eyebrow">TRUSTLENDER / CONTROL PLANE</div>
-        <h1>Trust, with a verifiable trail.</h1>
-        <p>Manage access decisions, inspect tamper-evident activity, and protect sensitive data from one security workspace.</p>
+    <!-- Tab 1: Security Dashboard -->
+    <section id="dashboardTab" class="view-section active">
+      <div class="grid-4">
+        <div class="kpi-card">
+          <div class="kpi-label">Audit Events (Tenant)</div>
+          <div class="kpi-value" id="kpiTotalEvents">-</div>
+          <div class="kpi-sub" id="kpiDecisionSummary">Loading metrics...</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Chain Integrity</div>
+          <div class="kpi-value" id="kpiIntegrity">-</div>
+          <div class="kpi-sub" id="kpiIntegritySub">SHA-256 verification</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active Tenants</div>
+          <div class="kpi-value" id="kpiTenants">-</div>
+          <div class="kpi-sub" id="kpiUsersSub">Principals registered</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Policies &amp; Roles</div>
+          <div class="kpi-value" id="kpiPoliciesRoles">-</div>
+          <div class="kpi-sub" id="kpiCheckpointSub">Latest checkpoint status</div>
+        </div>
       </div>
-      <div class="welcome-mark"><span>●</span> LOCAL SECURITY ENGINE &nbsp;·&nbsp; SHA-256</div>
-    </div>
 
-    <!-- Tab 1: Policy Sandbox (Evaluate RBAC / ABAC) -->
-    <section id="accessTab" class="view-section active">
       <div class="grid-2">
         <div class="card">
-          <div class="card-title">Access Request Parameters</div>
-          <div class="card-desc">Simulate an incoming multi-tenant API request against granular RBAC & ABAC policies.</div>
-
-          <div class="form-group">
-            <label>Tenant ID</label>
-            <input type="text" id="reqTenant" value="tenant-alpha">
+          <div class="card-title">
+            <span>Authorization Decision Ratio</span>
+            <button class="btn btn-secondary btn-sm" onclick="loadOverview()">Refresh</button>
           </div>
-
-          <div class="form-group">
-            <label>Principal (User ID)</label>
-            <input type="text" id="reqUser" value="alice-mgr">
+          <div class="card-desc">Live breakdown of ALLOW vs DENY decisions recorded in the active tenant audit chain.</div>
+          <div class="progress-bar">
+            <div id="allowRatioBar" class="progress-allow" style="width: 100%;"></div>
+            <div id="denyRatioBar" class="progress-deny" style="width: 0%;"></div>
           </div>
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted);">
+            <span id="allowRatioLabel">ALLOW: 0</span>
+            <span id="denyRatioLabel">DENY: 0</span>
+          </div>
+          <div id="dashboardWarnings"></div>
+        </div>
 
-          <div class="form-group">
-            <label>Assigned Roles</label>
-            <select id="reqRoles">
-              <option value="manager">manager (Reads, Creates, Updates, Exports)</option>
-              <option value="analyst">analyst (Reads, Exports, Analyzes)</option>
-              <option value="viewer">viewer (Read-Only across resources)</option>
-              <option value="admin">admin (Full Administrative Access)</option>
-              <option value="auditor">auditor (Audit Logs & Verification Tooling)</option>
-              <option value="unassigned">unassigned (No roles - Denied by default)</option>
+        <div class="card">
+          <div class="card-title">Recent Verification Runs</div>
+          <div class="card-desc">Cryptographic audit chain checks executed across the current stream.</div>
+          <div id="recentRunsBox" style="font-size: 12px; color: var(--text-muted);">Loading...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Audit Event Explorer -->
+    <section id="auditTab" class="view-section">
+      <div class="card">
+        <div class="card-title">
+          <span>Audit Event Explorer</span>
+          <button class="btn btn-secondary btn-sm" onclick="loadAuditEvents(0)">Refresh</button>
+        </div>
+        <div class="card-desc">Search, filter, and paginate SHA-256 hash-chained audit events with masked payloads.</div>
+
+        <div class="form-row" style="margin-bottom: 14px;">
+          <div>
+            <label>Search (ID, user, action, payload)</label>
+            <input type="text" id="filterSearch" placeholder="e.g. alice, invoice, inv-101">
+          </div>
+          <div>
+            <label>Decision</label>
+            <select id="filterDecision">
+              <option value="">All Decisions</option>
+              <option value="ALLOW">ALLOW</option>
+              <option value="DENY">DENY</option>
             </select>
           </div>
+          <div>
+            <label>Action</label>
+            <input type="text" id="filterAction" placeholder="e.g. invoice:create">
+          </div>
+          <div>
+            <label>Principal ID</label>
+            <input type="text" id="filterPrincipal" placeholder="e.g. alice-mgr">
+          </div>
+        </div>
 
-          <div class="form-group">
-            <label>Department (ABAC Subject Attribute)</label>
-            <input type="text" id="reqDept" value="oncology">
+        <div style="display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap;">
+          <button class="btn btn-primary btn-sm" onclick="loadAuditEvents(0)">Apply Filters</button>
+          <button class="btn btn-secondary btn-sm" onclick="clearAuditFilters()">Clear</button>
+        </div>
+
+        <div id="eventsList">
+          <div style="text-align: center; color: var(--text-dim); padding: 20px;">Loading events...</div>
+        </div>
+
+        <div class="pagination-bar">
+          <span id="eventsPageSummary">Showing 0 of 0 events</span>
+          <div style="display: flex; gap: 8px;">
+            <button id="prevPageBtn" class="btn btn-secondary btn-sm" onclick="changeAuditPage(-1)">Previous</button>
+            <button id="nextPageBtn" class="btn btn-secondary btn-sm" onclick="changeAuditPage(1)">Next</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Users & Roles -->
+    <section id="usersRolesTab" class="view-section">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Principals &amp; Role Bindings</div>
+          <div class="card-desc">Manage principals and assign tenant-scoped role bindings.</div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Principal ID</label>
+              <input type="text" id="newBindingPrincipal" placeholder="e.g. bob-analyst">
+            </div>
+            <div class="form-group">
+              <label>Role Name</label>
+              <select id="newBindingRole"></select>
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="assignRoleBinding()">Assign Role Binding</button>
+
+          <h4 style="margin: 18px 0 8px; font-size: 13px; color: var(--text-muted);">Registered Principals</h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>ID</th><th>Type</th><th>Tenant</th><th>Roles</th><th>Dept</th></tr>
+              </thead>
+              <tbody id="usersTableBody"></tbody>
+            </table>
           </div>
 
+          <h4 style="margin: 18px 0 8px; font-size: 13px; color: var(--text-muted);">Tenant Role Bindings</h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Principal</th><th>Role</th><th>Tenant</th><th>Action</th></tr>
+              </thead>
+              <tbody id="bindingsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">RBAC Roles &amp; Permissions</div>
+          <div class="card-desc">Inspect role inheritance and register custom tenant-scoped roles.</div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Role Name</label>
+              <input type="text" id="newRoleName" placeholder="e.g. billing_reviewer">
+            </div>
+            <div class="form-group">
+              <label>Inherits (comma-separated)</label>
+              <input type="text" id="newRoleInherits" placeholder="viewer">
+            </div>
+          </div>
           <div class="form-group">
-            <label>Target Resource & Action</label>
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <label>Permissions (comma-separated, prefix ! for explicit DENY)</label>
+            <input type="text" id="newRolePerms" placeholder="invoice:read, invoice:export, !invoice:delete">
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="createCustomRole()">Register Role</button>
+
+          <div class="table-wrap" style="margin-top: 16px;">
+            <table>
+              <thead>
+                <tr><th>Role</th><th>Scope</th><th>Permissions</th><th>Action</th></tr>
+              </thead>
+              <tbody id="rolesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: ABAC Policies -->
+    <section id="policiesTab" class="view-section">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Create ABAC Policy</div>
+          <div class="card-desc">Define priority-ordered ALLOW or DENY attribute policies.</div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Policy ID</label>
+              <input type="text" id="polId" placeholder="e.g. high-value-invoice-deny">
+            </div>
+            <div class="form-group">
+              <label>Effect</label>
+              <select id="polEffect">
+                <option value="ALLOW">ALLOW</option>
+                <option value="DENY">DENY</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Priority</label>
+              <input type="number" id="polPriority" value="50">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Actions (comma-separated)</label>
+              <input type="text" id="polActions" value="invoice:create">
+            </div>
+            <div class="form-group">
+              <label>Resources (comma-separated)</label>
+              <input type="text" id="polResources" value="invoice">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Roles (optional, comma-separated)</label>
+              <input type="text" id="polRoles" placeholder="manager, analyst">
+            </div>
+            <div class="form-group">
+              <label>Condition (optional JSON array)</label>
+              <input type="text" id="polConditions" placeholder='[{"attribute":"request.ip","operator":"cidrMatches","value":"10.0.0.0/8"}]'>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Description</label>
+            <input type="text" id="polDesc" placeholder="Describe policy purpose">
+          </div>
+          <button class="btn btn-primary" onclick="createPolicy()">Register Policy</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Active ABAC Policies</span>
+            <button class="btn btn-secondary btn-sm" onclick="loadPolicies()">Refresh</button>
+          </div>
+          <div class="card-desc">Toggle policy state or remove custom policies.</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Policy</th><th>Effect</th><th>Priority</th><th>Scope</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="policiesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 5: Tenant Management -->
+    <section id="tenantsTab" class="view-section">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Register Tenant</div>
+          <div class="card-desc">Provision isolated tenants with independent hash chains and policies.</div>
+          <div class="form-group">
+            <label>Tenant ID</label>
+            <input type="text" id="newTenantId" placeholder="e.g. tenant-beta">
+          </div>
+          <div class="form-group">
+            <label>Display Name</label>
+            <input type="text" id="newTenantName" placeholder="Beta Healthcare Inc.">
+          </div>
+          <div class="form-group">
+            <label>Initial Status</label>
+            <select id="newTenantStatus">
+              <option value="active">active</option>
+              <option value="pending">pending</option>
+              <option value="suspended">suspended</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="createTenant()">Create Tenant</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Tenant Directory</span>
+            <button class="btn btn-secondary btn-sm" onclick="loadTenants()">Refresh</button>
+          </div>
+          <div class="card-desc">Suspended or pending tenants are automatically denied across all routes.</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Tenant ID</th><th>Name</th><th>Status</th><th>Actions</th></tr>
+              </thead>
+              <tbody id="tenantsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 6: Integrity & Tamper Lab -->
+    <section id="tamperTab" class="view-section">
+      <div class="card">
+        <div class="card-title">Cryptographic Integrity Verifier &amp; Signed Checkpoints</div>
+        <div class="card-desc">
+          SHA-256 hash chaining provides tamper-evidence against modification, deletion, insertion, and reordering.
+          Export signed checkpoints to independent WORM storage to detect full-chain storage rewrites.
+        </div>
+
+        <div id="verifyReportBox" class="verify-box intact">
+          <div id="verifyReportTitle" class="verify-title intact">Chain Integrity Verified</div>
+          <div id="verifyReportDesc" style="color: var(--text-muted); font-size: 13px;">Checking stream...</div>
+          <div id="verifyMetaDetails" style="font-family: var(--font-mono); font-size: 12px; margin-top: 10px; color: var(--text-dim); white-space: pre-wrap;"></div>
+          <div id="verifyWarningsBox"></div>
+        </div>
+
+        <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px;">
+          <button class="btn btn-primary" onclick="runVerifyChain()">Run Verification Check</button>
+          <button class="btn btn-secondary" onclick="createSignedCheckpoint()">Create Signed Checkpoint</button>
+          <button class="btn btn-secondary" onclick="resetChain()">Reset / Restore Clean Baseline</button>
+        </div>
+
+        <div style="border-top: 1px solid var(--card-border); padding-top: 16px; margin-bottom: 18px;">
+          <div class="card-title" style="margin-bottom: 10px;">Tamper Attack Simulator</div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;">
+            <button class="btn btn-danger" onclick="triggerTamper('modify')">1. Tamper Event Payload</button>
+            <button class="btn btn-danger" onclick="triggerTamper('delete')">2. Delete Middle Event</button>
+            <button class="btn btn-danger" onclick="triggerTamper('delete_tail')">3. Truncate Tail Event</button>
+            <button class="btn btn-danger" onclick="triggerTamper('insert')">4. Inject Rogue Event</button>
+            <button class="btn btn-danger" onclick="triggerTamper('reorder')">5. Reorder Events</button>
+          </div>
+        </div>
+
+        <div style="border-top: 1px solid var(--card-border); padding-top: 16px;">
+          <div class="card-title">Signed Checkpoint Anchors</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Checkpoint ID</th><th>Events</th><th>Algorithm</th><th>Signature Valid</th><th>Created</th></tr>
+              </thead>
+              <tbody id="checkpointsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 7: Policy Sandbox -->
+    <section id="accessTab" class="view-section">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Policy Evaluation Sandbox</div>
+          <div class="card-desc">Simulate an incoming request against live RBAC roles, ABAC policies, and tenant isolation.</div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Tenant ID</label>
+              <input type="text" id="reqTenant" value="tenant-alpha">
+            </div>
+            <div class="form-group">
+              <label>Principal (User ID)</label>
+              <input type="text" id="reqUser" value="alice-mgr">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Assigned Roles</label>
+              <select id="reqRoles">
+                <option value="manager">manager</option>
+                <option value="analyst">analyst</option>
+                <option value="viewer">viewer</option>
+                <option value="admin">admin</option>
+                <option value="auditor">auditor</option>
+                <option value="unassigned">unassigned (Denied)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Subject Department</label>
+              <input type="text" id="reqDept" value="oncology">
+            </div>
+            <div class="form-group">
+              <label>Subject Clearance</label>
+              <select id="reqClearance">
+                <option value="standard">standard</option>
+                <option value="top-secret">top-secret</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Resource Type</label>
               <select id="reqResourceType">
                 <option value="invoice">invoice</option>
                 <option value="patient">patient</option>
                 <option value="data">data</option>
                 <option value="audit">audit</option>
               </select>
+            </div>
+            <div class="form-group">
+              <label>Action</label>
               <select id="reqAction">
                 <option value="invoice:read">invoice:read</option>
                 <option value="invoice:create">invoice:create</option>
                 <option value="patient:read">patient:read</option>
                 <option value="data:export">data:export</option>
                 <option value="audit:verify">audit:verify</option>
-                <option value="system:destroy">system:destroy (Unauthorized)</option>
+                <option value="system:destroy">system:destroy</option>
               </select>
             </div>
           </div>
 
-          <div class="form-group">
-            <label>Resource Department (for ABAC Matching)</label>
-            <input type="text" id="reqResourceDept" value="oncology">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Resource Tenant ID</label>
+              <input type="text" id="reqResourceTenant" value="tenant-alpha">
+            </div>
+            <div class="form-group">
+              <label>Resource Department</label>
+              <input type="text" id="reqResourceDept" value="oncology">
+            </div>
+            <div class="form-group">
+              <label>Classification</label>
+              <select id="reqClassification">
+                <option value="internal">internal</option>
+                <option value="top-secret">top-secret</option>
+              </select>
+            </div>
           </div>
 
-          <button class="btn btn-primary" style="width: 100%;" onclick="evaluateAccess()">Evaluate Decision & Log Audit</button>
+          <button id="evalBtn" class="btn btn-primary" style="width: 100%;" onclick="evaluateAccess()">Evaluate Decision &amp; Log Audit</button>
         </div>
 
         <div class="card">
-          <div class="card-title">Authorization Decision & Trace</div>
+          <div class="card-title">Authorization Decision &amp; Trace</div>
           <div class="card-desc">Deterministic evaluation combining tenant boundaries, role hierarchies, and ABAC conditions.</div>
 
           <div id="decisionOutput" style="display: none;">
@@ -550,156 +741,645 @@
             </div>
 
             <div style="margin-top: 14px;">
-              <label>Decision Trace & Matched Conditions</label>
+              <label>Decision Trace &amp; Matched Conditions</label>
               <div id="decisionTrace" class="trace-box"></div>
             </div>
           </div>
 
           <div id="decisionPlaceholder" style="padding: 40px; text-align: center; color: var(--text-dim);">
-            Click "Evaluate Decision" to test authorization policy evaluation.
+            Click "Evaluate Decision &amp; Log Audit" to test policy evaluation.
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Tab 2: Audit Stream -->
-    <section id="auditTab" class="view-section">
-      <div class="card">
-        <div class="card-title">
-          <span>SHA-256 Chained Audit Event Stream</span>
-          <div style="display: flex; gap: 8px;">
-            <button class="btn btn-secondary btn-sm" onclick="loadAuditEvents()">Refresh Stream</button>
-          </div>
-        </div>
-        <div class="card-desc">Every event is canonicalized (RFC-8785) and hashed with the previous record's hash.</div>
-
-        <div id="eventsList">
-          <div style="text-align: center; color: var(--text-dim); padding: 20px;">Loading events...</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 3: Tamper Lab -->
-    <section id="tamperTab" class="view-section">
-      <div class="card">
-        <div class="card-title">Cryptographic Integrity Verifier & Tamper Simulator</div>
-        <div class="card-desc">Test real-time mathematical tamper detection against modification, deletion, injection, and reordering.</div>
-
-        <div id="verifyReportBox" class="verify-box intact">
-          <div id="verifyReportTitle" class="verify-title intact">✓ 100% Chain Integrity Verified</div>
-          <div id="verifyReportDesc" style="color: var(--text-muted); font-size: 13px;">All SHA-256 hash links and canonical event hashes mathematically validate.</div>
-          <div id="verifyMetaDetails" style="font-family: var(--font-mono); font-size: 12px; margin-top: 10px; color: var(--text-dim);"></div>
-        </div>
-
-        <div style="display: flex; gap: 10px; justify-content: center; margin-bottom: 24px;">
-          <button class="btn btn-primary" onclick="runVerifyChain()">Run Full Verification Check</button>
-          <button class="btn btn-secondary" onclick="resetChain()">Reset / Restore Clean Chain</button>
-        </div>
-
-        <div style="border-top: 1px solid var(--card-border); padding-top: 16px;">
-          <div class="card-title" style="margin-bottom: 10px;">Simulate Tampering Attacks (PRD Section 17)</div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
-            <button class="btn btn-danger" onclick="triggerTamper('modify')">1. Tamper Event Payload</button>
-            <button class="btn btn-danger" onclick="triggerTamper('delete')">2. Delete Event Record</button>
-            <button class="btn btn-danger" onclick="triggerTamper('insert')">3. Inject Rogue Event</button>
-            <button class="btn btn-danger" onclick="triggerTamper('reorder')">4. Reorder Events</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tab 4: Data Masking Sandbox -->
-    <section id="maskingTab" class="view-section">
+    <!-- Tab 8: Masker & Benchmark -->
+    <section id="toolsTab" class="view-section">
       <div class="grid-2">
         <div class="card">
-          <div class="card-title">Sensitive Input Payload</div>
-          <div class="card-desc">Enter text containing credit cards, passwords, API keys, tokens, emails, SSNs.</div>
-
+          <div class="card-title">PII &amp; Secret Data Masker</div>
+          <div class="card-desc">Test fail-closed redaction, PAN last-4 masking, and HMAC pseudonymization.</div>
           <div class="form-group">
-            <label>Payload JSON or Text</label>
-            <textarea id="rawPayloadInput" style="min-height: 220px;">{
+            <label>Input JSON</label>
+            <textarea id="rawPayloadInput" style="min-height: 180px;">{
   "customerName": "Jane Doe",
   "customerEmail": "jane.doe@enterprise.org",
   "creditCard": "4111 2222 3333 4444",
   "cvv": "789",
   "userPassword": "SuperSecretPassword123!",
   "apiKey": "sk-live-9872347128934",
-  "notes": "Patient SSN is 123-45-6789. Contacted via phone."
+  "notes": "Patient SSN is 123-45-6789."
 }</textarea>
           </div>
-
-          <button class="btn btn-primary" style="width: 100%;" onclick="runMasking()">Scrub Sensitive Data</button>
+          <button class="btn btn-primary" onclick="runMasking()">Scrub Sensitive Data</button>
+          <div class="form-group" style="margin-top: 12px;">
+            <label>Masked Output</label>
+            <textarea id="maskedPayloadOutput" readonly style="min-height: 180px; background: #070b12; color: #34d399;"></textarea>
+          </div>
         </div>
 
         <div class="card">
-          <div class="card-title">Sanitized Audit Payload</div>
-          <div class="card-desc">Redacted secrets, masked PANs, and HMAC deterministic pseudonymization.</div>
-
-          <div class="form-group">
-            <label>Masked Audit Representation</label>
-            <textarea id="maskedPayloadOutput" readonly style="min-height: 220px; background: #070b12; color: #34d399;"></textarea>
+          <div class="card-title">Throughput Benchmark Suite</div>
+          <div class="card-desc">Measures synchronous canonicalization, masking, SHA-256 chaining, and persistence.</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">
+            <button class="btn btn-primary" onclick="runBenchmark(100)">100 eps</button>
+            <button class="btn btn-primary" onclick="runBenchmark(500)">500 eps</button>
+            <button class="btn btn-primary" onclick="runBenchmark(1000)">1,000 eps</button>
           </div>
+          <div id="benchmarkLoading" style="display: none; padding: 14px; color: var(--accent);">Running benchmark...</div>
+          <div id="benchmarkResultsBox"></div>
         </div>
       </div>
     </section>
-
-    <!-- Tab 5: Benchmark -->
-    <section id="benchmarkTab" class="view-section">
-      <div class="card">
-        <div class="card-title">Performance Benchmark Suite (PRD Section 18)</div>
-        <div class="card-desc">Measures synchronous hashing, canonicalization, masking, and storage at target workloads.</div>
-
-        <div style="display: flex; gap: 10px; margin-bottom: 20px;">
-          <button class="btn btn-primary" onclick="runBenchmark(100)">Benchmark 100 eps</button>
-          <button class="btn btn-primary" onclick="runBenchmark(500)">Benchmark 500 eps</button>
-          <button class="btn btn-primary" onclick="runBenchmark(1000)">Benchmark 1,000 eps</button>
-        </div>
-
-        <div id="benchmarkLoading" style="display: none; padding: 20px; color: var(--accent); font-weight: 500;">
-          Running high-throughput benchmark...
-        </div>
-
-        <div id="benchmarkResultsBox"></div>
-      </div>
-    </section>
-
   </main>
 
-  <!-- Footer -->
+  <div id="toastContainer" class="toast-container"></div>
+
   <footer>
-    TrustLender &bull; Identity, authorization &amp; audit controls &bull; SHA-256 tamper-evident event chains
+    TrustLedger &bull; Multi-Tenant Identity, RBAC/ABAC &amp; Tamper-Evident SHA-256 Audit Engine
   </footer>
 
   <script>
+    let activeTenantId = 'tenant-alpha';
+    let auditOffset = 0;
+    const auditLimit = 10;
+
+    function escapeHtml(val) {
+      if (val === null || val === undefined) return '';
+      return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'toast ' + type;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 4200);
+    }
+
+    function showErrorBanner(msg) {
+      const banner = document.getElementById('globalErrorBanner');
+      if (!msg) {
+        banner.style.display = 'none';
+        banner.textContent = '';
+        return;
+      }
+      banner.textContent = msg;
+      banner.style.display = 'block';
+    }
+
+    async function apiFetch(url, options = {}) {
+      showErrorBanner('');
+      const res = await fetch(url, options);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data.message || data.error || ('Request failed with HTTP ' + res.status);
+        throw new Error(msg);
+      }
+      return data;
+    }
+
     function switchTab(tabId, el) {
       document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
       document.getElementById(tabId).classList.add('active');
       el.classList.add('active');
 
-      if (tabId === 'auditTab') {
-        loadAuditEvents();
+      if (tabId === 'dashboardTab') loadOverview();
+      if (tabId === 'auditTab') loadAuditEvents(auditOffset);
+      if (tabId === 'usersRolesTab') loadUsersAndRoles();
+      if (tabId === 'policiesTab') loadPolicies();
+      if (tabId === 'tenantsTab') loadTenants();
+      if (tabId === 'tamperTab') { runVerifyChain(); loadCheckpoints(); }
+    }
+
+    function onTenantChanged() {
+      activeTenantId = document.getElementById('activeTenantSelect').value || 'tenant-alpha';
+      document.getElementById('reqTenant').value = activeTenantId;
+      document.getElementById('reqResourceTenant').value = activeTenantId;
+      auditOffset = 0;
+      loadOverview();
+      runVerifyChain();
+      loadAuditEvents(0);
+      loadCheckpoints();
+      loadUsersAndRoles();
+      loadPolicies();
+    }
+
+    async function loadTenants() {
+      try {
+        const data = await apiFetch('/api/tenants');
+        const list = data.tenants || [];
+        const select = document.getElementById('activeTenantSelect');
+        const prev = activeTenantId;
+        select.innerHTML = list.map(t =>
+          `<option value="${escapeHtml(t.tenantId)}">${escapeHtml(t.tenantId)} (${escapeHtml(t.status)})</option>`
+        ).join('');
+        if (list.some(t => t.tenantId === prev)) {
+          select.value = prev;
+        } else if (list.length > 0) {
+          activeTenantId = list[0].tenantId;
+          select.value = activeTenantId;
+        }
+
+        const tbody = document.getElementById('tenantsTableBody');
+        tbody.innerHTML = list.map(t => `
+          <tr>
+            <td><strong>${escapeHtml(t.tenantId)}</strong></td>
+            <td>${escapeHtml(t.name || t.tenantId)}</td>
+            <td><span class="tag tag-${escapeHtml(t.status)}">${escapeHtml(t.status)}</span></td>
+            <td>
+              ${t.status === 'active'
+                ? `<button class="btn btn-danger btn-sm" onclick="updateTenantStatus('${escapeHtml(t.tenantId)}', 'suspended')">Suspend</button>`
+                : `<button class="btn btn-secondary btn-sm" onclick="updateTenantStatus('${escapeHtml(t.tenantId)}', 'active')">Activate</button>`
+              }
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showErrorBanner('Failed to load tenants: ' + err.message);
+      }
+    }
+
+    async function createTenant() {
+      try {
+        const tenantId = document.getElementById('newTenantId').value.trim();
+        const name = document.getElementById('newTenantName').value.trim();
+        const status = document.getElementById('newTenantStatus').value;
+        await apiFetch('/api/tenants', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenantId, name, status })
+        });
+        document.getElementById('newTenantId').value = '';
+        document.getElementById('newTenantName').value = '';
+        showToast('Tenant registered successfully', 'success');
+        await loadTenants();
+        await loadOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function updateTenantStatus(tenantId, status) {
+      try {
+        await apiFetch('/api/tenants', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenantId, status })
+        });
+        showToast(`Tenant "${tenantId}" set to ${status}`, 'success');
+        await loadTenants();
+        await loadOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function loadOverview() {
+      try {
+        const data = await apiFetch('/api/overview?tenantId=' + encodeURIComponent(activeTenantId));
+        document.getElementById('kpiTotalEvents').textContent = String(data.totalEvents);
+        document.getElementById('kpiDecisionSummary').textContent = `${data.allowCount} ALLOW / ${data.denyCount} DENY`;
+
+        const verified = data.verification && data.verification.verified;
+        const kpiInt = document.getElementById('kpiIntegrity');
+        kpiInt.textContent = verified ? 'INTACT' : 'TAMPERED';
+        kpiInt.style.color = verified ? 'var(--success)' : 'var(--danger)';
+        document.getElementById('kpiIntegritySub').textContent =
+          `Verified in ${data.verification.duration_ms.toFixed(2)} ms`;
+
+        document.getElementById('kpiTenants').textContent = `${data.activeTenantCount}/${data.tenantCount}`;
+        document.getElementById('kpiUsersSub').textContent = `${data.userCount} principals registered`;
+        document.getElementById('kpiPoliciesRoles').textContent = `${data.policyCount} / ${data.roleCount}`;
+        document.getElementById('kpiCheckpointSub').textContent = data.latestCheckpoint
+          ? `Checkpoint #${data.latestCheckpoint.event_count} events`
+          : 'No checkpoint anchored yet';
+
+        const total = Math.max(data.allowCount + data.denyCount, 1);
+        const allowPct = Math.round((data.allowCount / total) * 100);
+        const denyPct = 100 - allowPct;
+        document.getElementById('allowRatioBar').style.width = allowPct + '%';
+        document.getElementById('denyRatioBar').style.width = denyPct + '%';
+        document.getElementById('allowRatioLabel').textContent = `ALLOW: ${data.allowCount} (${allowPct}%)`;
+        document.getElementById('denyRatioLabel').textContent = `DENY: ${data.denyCount} (${denyPct}%)`;
+
+        const warnings = (data.verification && data.verification.warnings) || [];
+        document.getElementById('dashboardWarnings').innerHTML = warnings.map(w =>
+          `<div class="warn-note">${escapeHtml(w)}</div>`
+        ).join('');
+
+        const runs = data.verificationRuns || [];
+        document.getElementById('recentRunsBox').innerHTML = runs.length === 0
+          ? 'No verification runs recorded yet.'
+          : runs.map(r => `
+            <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--card-border);">
+              <span>
+                <span class="tag ${r.verified ? 'tag-allow' : 'tag-deny'}">${r.verified ? 'PASSED' : 'TAMPERED'}</span>
+                <span style="margin-left:6px;">${escapeHtml(r.total_events)} events</span>
+              </span>
+              <span style="color:var(--text-dim);">${escapeHtml(new Date(r.checked_at).toLocaleTimeString())} (${r.duration_ms.toFixed(1)} ms)</span>
+            </div>
+          `).join('');
+      } catch (err) {
+        showErrorBanner('Failed to load overview: ' + err.message);
+      }
+    }
+
+    async function loadAuditEvents(nextOffset = auditOffset) {
+      auditOffset = Math.max(0, nextOffset);
+      const container = document.getElementById('eventsList');
+      container.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-dim);">Loading events...</div>';
+
+      try {
+        const params = new URLSearchParams({
+          tenantId: activeTenantId,
+          limit: String(auditLimit),
+          offset: String(auditOffset),
+          paginated: 'true'
+        });
+        const search = document.getElementById('filterSearch').value.trim();
+        const decision = document.getElementById('filterDecision').value;
+        const action = document.getElementById('filterAction').value.trim();
+        const principal = document.getElementById('filterPrincipal').value.trim();
+        if (search) params.set('search', search);
+        if (decision) params.set('decision', decision);
+        if (action) params.set('action', action);
+        if (principal) params.set('principalId', principal);
+
+        const page = await apiFetch('/api/events?' + params.toString());
+        const events = page.events || [];
+        const total = page.total || 0;
+
+        document.getElementById('eventsPageSummary').textContent =
+          total === 0 ? '0 events matched' : `Showing ${auditOffset + 1}-${Math.min(auditOffset + events.length, total)} of ${total} events`;
+        document.getElementById('prevPageBtn').disabled = auditOffset <= 0;
+        document.getElementById('nextPageBtn').disabled = auditOffset + events.length >= total;
+
+        if (events.length === 0) {
+          container.innerHTML = '<div style="text-align: center; padding: 36px; color: var(--text-dim);">No matching audit events found.</div>';
+          return;
+        }
+
+        container.innerHTML = events.map(e => `
+          <div class="event-card">
+            <div class="event-header">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="tag ${e.decision === 'ALLOW' ? 'tag-allow' : 'tag-deny'}">${escapeHtml(e.decision)}</span>
+                <strong style="font-size: 13px;">${escapeHtml(e.action)}</strong>
+                <span style="color: var(--text-dim); font-size: 12px;">(${escapeHtml(e.resource_type)}${e.resource_id ? ':' + escapeHtml(e.resource_id) : ''})</span>
+              </div>
+              <span style="color: var(--text-dim); font-size: 11px;">${escapeHtml(new Date(e.timestamp).toLocaleString())}</span>
+            </div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">
+              <strong>Principal:</strong> ${escapeHtml(e.principal_id)} (${escapeHtml(e.principal_type)}) &bull;
+              <strong>Tenant:</strong> ${escapeHtml(e.tenant_id)} &bull;
+              <strong>Audit ID:</strong> <code>${escapeHtml(e.audit_id)}</code>
+            </div>
+            ${e.masked_payload ? `
+              <div style="font-size: 11px; color: #a7f3d0; background: rgba(0,0,0,0.3); padding: 6px 10px; border-radius: 5px; margin-bottom: 6px; word-break: break-word;">
+                <strong>Masked Payload:</strong> ${escapeHtml(JSON.stringify(e.masked_payload))}
+              </div>
+            ` : ''}
+            <div class="hash-chain-meta">
+              <div>PREV HASH: <span class="hash-val">${escapeHtml(e.previous_hash)}</span></div>
+              <div>EVENT HASH: <span class="hash-val">${escapeHtml(e.event_hash)}</span></div>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        container.innerHTML = `<div style="color: var(--danger); padding: 16px;">Failed to load events: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function clearAuditFilters() {
+      document.getElementById('filterSearch').value = '';
+      document.getElementById('filterDecision').value = '';
+      document.getElementById('filterAction').value = '';
+      document.getElementById('filterPrincipal').value = '';
+      loadAuditEvents(0);
+    }
+
+    function changeAuditPage(delta) {
+      loadAuditEvents(Math.max(0, auditOffset + delta * auditLimit));
+    }
+
+    async function loadUsersAndRoles() {
+      try {
+        const [usersData, rolesData] = await Promise.all([
+          apiFetch('/api/users?tenantId=' + encodeURIComponent(activeTenantId)),
+          apiFetch('/api/roles?tenantId=' + encodeURIComponent(activeTenantId))
+        ]);
+
+        const roles = rolesData.roles || [];
+        document.getElementById('newBindingRole').innerHTML = roles.map(r =>
+          `<option value="${escapeHtml(r.name)}">${escapeHtml(r.name)}</option>`
+        ).join('');
+
+        document.getElementById('rolesTableBody').innerHTML = roles.map(r => `
+          <tr>
+            <td><strong>${escapeHtml(r.name)}</strong>${r.inherits?.length ? `<div style="font-size:11px;color:var(--text-dim);">inherits: ${escapeHtml(r.inherits.join(', '))}</div>` : ''}</td>
+            <td><span class="tag tag-neutral">${escapeHtml(r.tenantId || 'global')}</span></td>
+            <td style="font-family:var(--font-mono);font-size:11px;">${escapeHtml((r.permissions || []).map(p => typeof p === 'string' ? p : `${p.resource}:${p.action}`).join(', '))}</td>
+            <td>${r.tenantId ? `<button class="btn btn-danger btn-sm" onclick="deleteRole('${escapeHtml(r.name)}', '${escapeHtml(r.tenantId)}')">Delete</button>` : '<span style="color:var(--text-dim);font-size:11px;">Built-in</span>'}</td>
+          </tr>
+        `).join('');
+
+        const users = usersData.users || [];
+        document.getElementById('usersTableBody').innerHTML = users.length === 0
+          ? '<tr><td colspan="5" style="color:var(--text-dim);">No principals in this tenant.</td></tr>'
+          : users.map(u => `
+            <tr>
+              <td><strong>${escapeHtml(u.id)}</strong><div style="font-size:11px;color:var(--text-dim);">${escapeHtml(u.name)}</div></td>
+              <td>${escapeHtml(u.type)}</td>
+              <td>${escapeHtml(u.tenantId)}</td>
+              <td>${escapeHtml((u.roles || []).join(', '))}</td>
+              <td>${escapeHtml(u.department || '-')}</td>
+            </tr>
+          `).join('');
+
+        const bindings = usersData.bindings || [];
+        document.getElementById('bindingsTableBody').innerHTML = bindings.length === 0
+          ? '<tr><td colspan="4" style="color:var(--text-dim);">No explicit role bindings yet.</td></tr>'
+          : bindings.map(b => `
+            <tr>
+              <td>${escapeHtml(b.principalId)}</td>
+              <td><span class="tag tag-neutral">${escapeHtml(b.roleName)}</span></td>
+              <td>${escapeHtml(b.tenantId)}</td>
+              <td><button class="btn btn-danger btn-sm" onclick="revokeBinding('${escapeHtml(b.principalId)}','${escapeHtml(b.roleName)}','${escapeHtml(b.tenantId)}')">Revoke</button></td>
+            </tr>
+          `).join('');
+      } catch (err) {
+        showErrorBanner('Failed to load users and roles: ' + err.message);
+      }
+    }
+
+    async function assignRoleBinding() {
+      try {
+        const principalId = document.getElementById('newBindingPrincipal').value.trim();
+        const roleName = document.getElementById('newBindingRole').value;
+        await apiFetch('/api/role-bindings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ principalId, roleName, tenantId: activeTenantId })
+        });
+        showToast(`Assigned role "${roleName}" to "${principalId}"`, 'success');
+        await loadUsersAndRoles();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function revokeBinding(principalId, roleName, tenantId) {
+      try {
+        const qs = new URLSearchParams({ principalId, roleName, tenantId }).toString();
+        await apiFetch('/api/role-bindings?' + qs, { method: 'DELETE' });
+        showToast('Role binding revoked', 'info');
+        await loadUsersAndRoles();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function createCustomRole() {
+      try {
+        const name = document.getElementById('newRoleName').value.trim();
+        const inherits = document.getElementById('newRoleInherits').value.split(',').map(s => s.trim()).filter(Boolean);
+        const permissions = document.getElementById('newRolePerms').value.split(',').map(s => s.trim()).filter(Boolean);
+        await apiFetch('/api/roles', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, inherits, permissions, tenantId: activeTenantId })
+        });
+        document.getElementById('newRoleName').value = '';
+        document.getElementById('newRolePerms').value = '';
+        showToast(`Role "${name}" registered`, 'success');
+        await loadUsersAndRoles();
+        await loadOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function deleteRole(name, tenantId) {
+      try {
+        const qs = new URLSearchParams({ name, tenantId }).toString();
+        await apiFetch('/api/roles?' + qs, { method: 'DELETE' });
+        showToast(`Role "${name}" deleted`, 'info');
+        await loadUsersAndRoles();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function loadPolicies() {
+      try {
+        const data = await apiFetch('/api/policies?tenantId=' + encodeURIComponent(activeTenantId));
+        const policies = data.policies || [];
+        document.getElementById('policiesTableBody').innerHTML = policies.map(p => `
+          <tr>
+            <td>
+              <strong>${escapeHtml(p.policyId)}</strong> <span style="color:var(--text-dim);">v${escapeHtml(p.version)}</span>
+              <div style="font-size:11px;color:var(--text-dim);">${escapeHtml(p.description || '')}</div>
+            </td>
+            <td><span class="tag ${String(p.effect).toUpperCase() === 'ALLOW' ? 'tag-allow' : 'tag-deny'}">${escapeHtml(String(p.effect).toUpperCase())}</span></td>
+            <td>${escapeHtml(p.priority ?? 0)}</td>
+            <td style="font-family:var(--font-mono);font-size:11px;">${escapeHtml((p.actions || []).join(', '))}</td>
+            <td><span class="tag ${p.disabled ? 'tag-suspended' : 'tag-active'}">${p.disabled ? 'Disabled' : 'Active'}</span></td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-secondary btn-sm" onclick="togglePolicy('${escapeHtml(p.policyId)}', ${Number(p.version)}, ${!p.disabled})">${p.disabled ? 'Enable' : 'Disable'}</button>
+              <button class="btn btn-danger btn-sm" onclick="deletePolicy('${escapeHtml(p.policyId)}', ${Number(p.version)})">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        showErrorBanner('Failed to load policies: ' + err.message);
+      }
+    }
+
+    async function createPolicy() {
+      try {
+        const policyId = document.getElementById('polId').value.trim();
+        const effect = document.getElementById('polEffect').value;
+        const priority = Number(document.getElementById('polPriority').value || 10);
+        const actions = document.getElementById('polActions').value.split(',').map(s => s.trim()).filter(Boolean);
+        const resources = document.getElementById('polResources').value.split(',').map(s => s.trim()).filter(Boolean);
+        const roles = document.getElementById('polRoles').value.split(',').map(s => s.trim()).filter(Boolean);
+        const condRaw = document.getElementById('polConditions').value.trim();
+        const conditions = condRaw ? JSON.parse(condRaw) : undefined;
+        const description = document.getElementById('polDesc').value.trim();
+
+        await apiFetch('/api/policies', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ policyId, version: 1, effect, priority, tenantId: activeTenantId, actions, resources, roles, conditions, description })
+        });
+        showToast(`Policy "${policyId}" registered`, 'success');
+        await loadPolicies();
+        await loadOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function togglePolicy(policyId, version, disabled) {
+      try {
+        await apiFetch('/api/policies', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ policyId, version, disabled })
+        });
+        showToast(`Policy "${policyId}" ${disabled ? 'disabled' : 'enabled'}`, 'info');
+        await loadPolicies();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function deletePolicy(policyId, version) {
+      try {
+        const qs = new URLSearchParams({ policyId, version: String(version) }).toString();
+        await apiFetch('/api/policies?' + qs, { method: 'DELETE' });
+        showToast(`Policy "${policyId}" removed`, 'info');
+        await loadPolicies();
+        await loadOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function runVerifyChain() {
+      try {
+        const result = await apiFetch('/api/verify?tenantId=' + encodeURIComponent(activeTenantId));
+        const badge = document.getElementById('chainStatusBadge');
+        const badgeText = document.getElementById('chainStatusText');
+        const reportBox = document.getElementById('verifyReportBox');
+        const reportTitle = document.getElementById('verifyReportTitle');
+        const reportDesc = document.getElementById('verifyReportDesc');
+        const reportMeta = document.getElementById('verifyMetaDetails');
+        const warnBox = document.getElementById('verifyWarningsBox');
+
+        if (result.verified) {
+          badge.className = 'status-pill';
+          badgeText.textContent = 'Chain Integrity: Intact';
+          reportBox.className = 'verify-box intact';
+          reportTitle.className = 'verify-title intact';
+          reportTitle.textContent = '100% Chain Integrity Verified';
+          reportDesc.textContent = `Checked ${result.total_events} events in ${result.duration_ms.toFixed(2)} ms. Head verified: ${Boolean(result.verified_against_head)} | Checkpoint verified: ${Boolean(result.verified_against_checkpoint)}`;
+          reportMeta.textContent = `Head Hash: ${result.head_hash || 'None'}\nGenesis:   ${result.genesis_hash}`;
+        } else {
+          badge.className = 'status-pill tampered';
+          badgeText.textContent = 'ALERT: Tampered Chain';
+          reportBox.className = 'verify-box tampered';
+          reportTitle.className = 'verify-title tampered';
+          reportTitle.textContent = 'Tampering Detected!';
+          const link = result.first_broken_link;
+          reportDesc.textContent = `Broken link at index ${link.index} (Audit ID: ${link.audit_id}). Reason: ${link.reason}`;
+          reportMeta.textContent = `${link.details || ''}\nExpected: ${link.expected_event_hash || link.expected_previous_hash}\nActual:   ${link.actual_event_hash || link.actual_previous_hash}`;
+        }
+
+        const warnings = result.warnings || [];
+        warnBox.innerHTML = warnings.map(w => `<div class="warn-note">${escapeHtml(w)}</div>`).join('');
+      } catch (err) {
+        showErrorBanner('Verification failed: ' + err.message);
+      }
+    }
+
+    async function loadCheckpoints() {
+      try {
+        const data = await apiFetch('/api/checkpoints?tenantId=' + encodeURIComponent(activeTenantId));
+        const cps = data.checkpoints || [];
+        document.getElementById('checkpointsTableBody').innerHTML = cps.length === 0
+          ? '<tr><td colspan="5" style="color:var(--text-dim);">No checkpoints created yet.</td></tr>'
+          : cps.map(cp => `
+            <tr>
+              <td><code>${escapeHtml(cp.checkpoint_id)}</code></td>
+              <td>${escapeHtml(cp.event_count)}</td>
+              <td><span class="tag tag-neutral">${escapeHtml(cp.signature_algorithm || 'HMAC-SHA256')}</span></td>
+              <td><span class="tag ${cp.signatureValid ? 'tag-allow' : 'tag-deny'}">${cp.signatureValid ? 'VALID' : 'INVALID'}</span></td>
+              <td>${escapeHtml(new Date(cp.created_at).toLocaleString())}</td>
+            </tr>
+          `).join('');
+      } catch (err) {
+        showErrorBanner('Failed to load checkpoints: ' + err.message);
+      }
+    }
+
+    async function createSignedCheckpoint() {
+      try {
+        await apiFetch('/api/checkpoints', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenantId: activeTenantId })
+        });
+        showToast('Signed checkpoint anchored', 'success');
+        await loadCheckpoints();
+        await runVerifyChain();
+        await loadOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function triggerTamper(attackType) {
+      try {
+        const data = await apiFetch('/api/tamper', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ attackType, tenantId: activeTenantId })
+        });
+        showToast(data.message, 'error');
+        await runVerifyChain();
+        await loadOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function resetChain() {
+      try {
+        const data = await apiFetch('/api/tamper', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ attackType: 'reset', tenantId: activeTenantId })
+        });
+        showToast(data.message, 'success');
+        await runVerifyChain();
+        await loadCheckpoints();
+        await loadOverview();
+      } catch (err) {
+        showToast(err.message, 'error');
       }
     }
 
     async function evaluateAccess() {
-      const payload = {
-        tenantId: document.getElementById('reqTenant').value,
-        userId: document.getElementById('reqUser').value,
-        roles: [document.getElementById('reqRoles').value],
-        userDepartment: document.getElementById('reqDept').value,
-        resourceType: document.getElementById('reqResourceType').value,
-        action: document.getElementById('reqAction').value,
-        resourceDepartment: document.getElementById('reqResourceDept').value
-      };
-
+      const btn = document.getElementById('evalBtn');
+      btn.disabled = true;
       try {
-        const res = await fetch('/api/evaluate', {
+        const payload = {
+          tenantId: document.getElementById('reqTenant').value.trim(),
+          userId: document.getElementById('reqUser').value.trim(),
+          roles: [document.getElementById('reqRoles').value],
+          userDepartment: document.getElementById('reqDept').value.trim(),
+          userClearance: document.getElementById('reqClearance').value,
+          resourceType: document.getElementById('reqResourceType').value,
+          action: document.getElementById('reqAction').value,
+          resourceTenantId: document.getElementById('reqResourceTenant').value.trim(),
+          resourceDepartment: document.getElementById('reqResourceDept').value.trim(),
+          resourceClassification: document.getElementById('reqClassification').value
+        };
+
+        const data = await apiFetch('/api/evaluate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
 
         document.getElementById('decisionPlaceholder').style.display = 'none';
         document.getElementById('decisionOutput').style.display = 'block';
@@ -710,139 +1390,22 @@
 
         banner.className = `decision-banner ${isAllow ? 'allow' : 'deny'}`;
         label.className = `decision-tag ${isAllow ? 'allow' : 'deny'}`;
-        label.innerText = data.decision.effect;
-        document.getElementById('decisionTimestamp').innerText = new Date(data.decision.timestamp).toLocaleTimeString();
-        document.getElementById('decisionReason').innerText = data.decision.reason;
-        document.getElementById('decisionTrace').innerText = JSON.stringify({
+        label.textContent = data.decision.effect;
+        document.getElementById('decisionTimestamp').textContent = new Date(data.decision.timestamp).toLocaleTimeString();
+        document.getElementById('decisionReason').textContent = data.decision.reason;
+        document.getElementById('decisionTrace').textContent = JSON.stringify({
           matchedConditions: data.decision.matchedConditions || [],
           policyId: data.decision.policyId,
           policyVersion: data.decision.policyVersion,
           traces: data.decision.traces
         }, null, 2);
 
-        // Update chain status badge
-        runVerifyChain();
+        showToast(`Decision ${data.decision.effect} logged to audit chain`, isAllow ? 'success' : 'error');
+        await runVerifyChain();
       } catch (err) {
-        alert('Evaluation failed: ' + err.message);
-      }
-    }
-
-    function escapeHtml(value) {
-      return String(value ?? '').replace(/[&<>"']/g, (char) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      })[char]);
-    }
-
-    async function loadAuditEvents() {
-      const container = document.getElementById('eventsList');
-      container.innerHTML = '<div style="text-align: center; padding: 20px; color: var(--text-dim);">Loading...</div>';
-
-      try {
-        const res = await fetch('/api/events');
-        const events = await res.json();
-
-        if (events.length === 0) {
-          container.innerHTML = '<div style="text-align: center; padding: 40px; color: var(--text-dim);">No audit events recorded yet.</div>';
-          return;
-        }
-
-        container.innerHTML = events.slice().reverse().map((e, idx) => `
-          <div class="event-card">
-            <div class="event-header">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="tag ${e.decision === 'ALLOW' ? 'tag-allow' : 'tag-deny'}">${escapeHtml(e.decision)}</span>
-                <strong style="font-size: 13px;">${escapeHtml(e.action)}</strong>
-                <span style="color: var(--text-dim); font-size: 12px;">(${escapeHtml(e.resource_type)}${e.resource_id ? ':' + escapeHtml(e.resource_id) : ''})</span>
-              </div>
-              <span style="color: var(--text-dim); font-size: 11px;">${escapeHtml(new Date(e.timestamp).toLocaleString())}</span>
-            </div>
-
-            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">
-              <strong>Principal:</strong> ${escapeHtml(e.principal_id)} (${escapeHtml(e.principal_type)}) &bull; <strong>Tenant:</strong> ${escapeHtml(e.tenant_id)}
-            </div>
-
-            ${e.masked_payload ? `
-              <div style="font-size: 11px; color: #a7f3d0; background: rgba(0,0,0,0.3); padding: 6px 10px; border-radius: 4px; margin-bottom: 6px;">
-                <strong>Masked Payload:</strong> ${escapeHtml(JSON.stringify(e.masked_payload))}
-              </div>
-            ` : ''}
-
-            <div class="hash-chain-meta">
-              <div>PREV HASH: <span class="hash-val">${escapeHtml(e.previous_hash)}</span></div>
-              <div>EVENT HASH: <span class="hash-val">${escapeHtml(e.event_hash)}</span></div>
-            </div>
-          </div>
-        `).join('');
-      } catch (err) {
-        container.innerHTML = '<div style="color: var(--danger); padding: 20px;">Failed to load events: ' + escapeHtml(err.message) + '</div>';
-      }
-    }
-
-    async function runVerifyChain() {
-      try {
-        const res = await fetch('/api/verify');
-        const result = await res.json();
-
-        const badge = document.getElementById('chainStatusBadge');
-        const badgeText = document.getElementById('chainStatusText');
-        const reportBox = document.getElementById('verifyReportBox');
-        const reportTitle = document.getElementById('verifyReportTitle');
-        const reportDesc = document.getElementById('verifyReportDesc');
-        const reportMeta = document.getElementById('verifyMetaDetails');
-
-        if (result.verified) {
-          badge.className = 'status-pill';
-          badgeText.innerText = 'Chain Integrity: Intact';
-
-          reportBox.className = 'verify-box intact';
-          reportTitle.className = 'verify-title intact';
-          reportTitle.innerText = '✓ 100% Chain Integrity Verified';
-          reportDesc.innerText = `Checked ${result.total_events} events. All cryptographic links valid in ${result.duration_ms.toFixed(2)} ms.`;
-          reportMeta.innerText = `Head Hash: ${result.head_hash || 'None'}\nGenesis: ${result.genesis_hash}`;
-        } else {
-          badge.className = 'status-pill tampered';
-          badgeText.innerText = 'ALERT: Tampered Chain';
-
-          reportBox.className = 'verify-box tampered';
-          reportTitle.className = 'verify-title tampered';
-          reportTitle.innerText = '⚠ Tampering Detected!';
-          const link = result.first_broken_link;
-          reportDesc.innerText = `Broken link at index ${link.index} (Audit ID: ${link.audit_id}). Reason: ${link.reason}`;
-          reportMeta.innerText = `Expected: ${link.expected_event_hash || link.expected_previous_hash}\nActual:   ${link.actual_event_hash || link.actual_previous_hash}`;
-        }
-      } catch (err) {
-        console.error('Verify failed:', err);
-      }
-    }
-
-    async function triggerTamper(attackType) {
-      try {
-        const res = await fetch('/api/tamper', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ attackType })
-        });
-        const data = await res.json();
-        alert(`Tampering injected: ${data.message}. Now running verification check...`);
-        runVerifyChain();
-        loadAuditEvents();
-      } catch (err) {
-        alert('Tamper failed: ' + err.message);
-      }
-    }
-
-    async function resetChain() {
-      try {
-        await fetch('/api/tamper', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ attackType: 'reset' })
-        });
-        alert('Audit store restored to initial clean valid state.');
-        runVerifyChain();
-        loadAuditEvents();
-      } catch (err) {
-        alert('Reset failed: ' + err.message);
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
       }
     }
 
@@ -850,15 +1413,14 @@
       const raw = document.getElementById('rawPayloadInput').value;
       try {
         const parsed = JSON.parse(raw);
-        const res = await fetch('/api/mask', {
+        const data = await apiFetch('/api/mask', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ payload: parsed })
         });
-        const data = await res.json();
         document.getElementById('maskedPayloadOutput').value = JSON.stringify(data.masked, null, 2);
       } catch (err) {
-        alert('Invalid JSON: ' + err.message);
+        showToast('Invalid JSON: ' + err.message, 'error');
       }
     }
 
@@ -866,37 +1428,33 @@
       const loading = document.getElementById('benchmarkLoading');
       const box = document.getElementById('benchmarkResultsBox');
       loading.style.display = 'block';
-
       try {
-        const res = await fetch('/api/benchmark', {
+        const data = await apiFetch('/api/benchmark', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ rate })
         });
-        const data = await res.json();
-        loading.style.display = 'none';
-
         box.innerHTML = `
-          <div style="background: rgba(0,0,0,0.3); padding: 16px; border-radius: 8px; border: 1px solid var(--card-border);">
-            <div style="font-weight: 600; margin-bottom: 10px;">Benchmark Results (${data.targetRate} eps)</div>
-            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; font-family: var(--font-mono); font-size: 13px;">
-              <div>Actual Throughput: <strong style="color: var(--success);">${data.actualRate} eps</strong></div>
-              <div>Avg Latency: <strong style="color: #60a5fa;">${data.avgLatencyMs} ms</strong></div>
-              <div>p95 Latency: <strong style="color: #a78bfa;">${data.p95LatencyMs} ms</strong></div>
-              <div>Events Tested: <strong>${data.totalEvents}</strong></div>
+          <div style="background: rgba(0,0,0,0.3); padding: 14px; border-radius: 8px; border: 1px solid var(--card-border);">
+            <div style="font-weight: 600; margin-bottom: 10px;">Benchmark Results (${escapeHtml(data.targetRate)} eps)</div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; font-family: var(--font-mono); font-size: 12px;">
+              <div>Throughput: <strong style="color: var(--success);">${escapeHtml(data.actualRate)} eps</strong></div>
+              <div>Avg Latency: <strong style="color: #60a5fa;">${escapeHtml(data.avgLatencyMs)} ms</strong></div>
+              <div>p95 Latency: <strong style="color: #a78bfa;">${escapeHtml(data.p95LatencyMs)} ms</strong></div>
+              <div>Events: <strong>${escapeHtml(data.totalEvents)}</strong></div>
             </div>
           </div>
         `;
       } catch (err) {
+        showToast('Benchmark failed: ' + err.message, 'error');
+      } finally {
         loading.style.display = 'none';
-        alert('Benchmark failed: ' + err.message);
       }
     }
 
-    // Auto verify on initial load
-    window.onload = () => {
-      runVerifyChain();
-      runMasking();
+    window.onload = async () => {
+      await loadTenants();
+      await Promise.all([loadOverview(), runVerifyChain(), loadCheckpoints(), runMasking()]);
     };
   </script>
 </body>

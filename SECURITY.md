@@ -8,6 +8,7 @@ The **Role-Based Identity & Audit Log Middleware Engine** is designed to provide
 
 1. **Deterministic Tenant Isolation**: Cross-tenant requests are denied by default. Policies and audit streams execute strictly inside tenant boundaries.
 2. **Fail-Closed Authorization**: If an error or ambiguity occurs during identity resolution or policy evaluation, the engine denies access by default.
+   The middleware does not derive identities, roles, or tenant IDs from request headers unless the host application supplies a trusted resolver. The reference app's header-based demo identity is disabled unless `ALLOW_INSECURE_DEMO_IDENTITY=true` is set; never enable it in production.
 3. **Tamper-Evidence via SHA-256 Chaining**: Each audit record is linked to its predecessor via:
    ```
    event_hash = SHA256(canonical_json(event_without_hash_fields) + "|" + previous_hash)
@@ -28,9 +29,8 @@ The **Role-Based Identity & Audit Log Middleware Engine** is designed to provide
 
 If you discover a security vulnerability within this engine, please do not file a public GitHub issue.
 
-Instead, please send an encrypted or direct email to `security@role-audit-engine.org` or report via GitHub Private Vulnerability Reporting. Include:
+Instead, use GitHub Private Vulnerability Reporting once this project is hosted on GitHub. Until then, contact the repository maintainer privately. Include:
 1. Steps to reproduce the issue.
 2. Proof-of-concept code or test fixture.
 3. Affected versions.
 
-We commit to acknowledging receipt within 24 hours and providing an initial assessment and patch timeline within 72 hours.

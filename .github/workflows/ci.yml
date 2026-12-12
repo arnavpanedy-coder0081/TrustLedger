@@ -1,4 +1,4 @@
-name: CI
+name: CI & Security Checks
 
 on:
   push:
@@ -6,12 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    name: Build, Test & Verify
+    name: Typecheck, Build, Unit, PostgreSQL & Docker Smoke Tests (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/role_audit_db
 
     strategy:
       matrix:
@@ -22,7 +23,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: ci_postgres_password
           POSTGRES_DB: role_audit_db
         ports:
           - 5432:5432
@@ -45,10 +46,15 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Typecheck TypeScript workspaces
+        run: npm run typecheck
+
       - name: Build TypeScript workspaces
         run: npm run build
 
-      - name: Run unit & integration tests
+      - name: Run unit, integration, concurrency & live PostgreSQL tests
+        env:
+          DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/role_audit_db
         run: npm test
 
       - name: Run tampering attack test suite
@@ -57,17 +63,17 @@ jobs:
       - name: Run performance benchmark suite
         run: npm run benchmark
 
-      - name: Build Docker image
-        if: matrix.node-version == '22.x'
-        run: docker build -t trustledger-ci .
-
-      - name: Start Docker image against CI PostgreSQL
+      - name: Build & smoke-test Docker image against CI PostgreSQL
         if: matrix.node-version == '22.x'
         run: |
-          docker run -d --network host --name trustledger-reference-app \
+          docker build -t trustledger:ci-check .
+          docker run -d --network host --name trustledger-ci-app \
             -e PORT=3000 \
-            -e DATABASE_URL="$DATABASE_URL" \
-            trustledger-ci
+            -e DATABASE_URL=postgresql://postgres:ci_postgres_password@localhost:5432/role_audit_db \
+            -e JWT_SECRET=ci-smoke-test-jwt-secret-key-2026 \
+            -e CHECKPOINT_SIGNING_SECRET=ci-smoke-test-checkpoint-secret-2026 \
+            -e MASKING_PSEUDONYMIZATION_KEY=ci-smoke-test-masking-secret-2026 \
+            trustledger:ci-check
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3000/health; then
               echo
@@ -75,12 +81,43 @@ jobs:
             fi
             sleep 2
           done
-          docker logs trustledger-reference-app
+          docker logs trustledger-ci-app || true
           exit 1
 
       - name: Collect Docker logs and stop container
         if: always() && matrix.node-version == '22.x'
         run: |
-          docker logs trustledger-reference-app || true
-          docker stop trustledger-reference-app || true
-          docker rm trustledger-reference-app || true
+          docker logs trustledger-ci-app || true
+          docker stop trustledger-ci-app || true
+          docker rm trustledger-ci-app || true
+
+  security-audit:
+    name: Dependency & Secret Hygiene Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check production dependency vulnerabilities (high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Report full dependency audit (including devDependencies)
+        continue-on-error: true
+        run: npm audit --audit-level=high
+
+      - name: Verify no accidental .env files are committed
+        run: |
+          if git ls-files | grep -E '^\.env(\..*)?$' | grep -v '^\.env\.example$'; then
+            echo "ERROR: Committed .env file detected!"
+            exit 1
+          fi

@@ -1,33 +1,42 @@
-# TrustLedger
+# TrustLedger — Role-Based Identity & Audit Log Middleware Engine
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-blue)
 ![Node.js](https://img.shields.io/badge/Node.js-20%2B-green)
 ![License](https://img.shields.io/badge/License-Apache--2.0-blue)
 
-TrustLedger is a TypeScript security reference project for multi-tenant Express services, with a small local desktop audit demo. It combines identity integration, role- and attribute-based authorization, privacy-aware audit payload handling, and SHA-256 hash-chained audit records. Storage options include in-memory, local file snapshots, and PostgreSQL.
+**TrustLedger** is a modular TypeScript security engineering platform for multi-tenant services. It combines authenticated identity integration (HS256 JWT & API keys), hybrid RBAC + ABAC policy evaluation, privacy-aware PII/secret masking, atomic SHA-256 tamper-evident audit hash chaining with PostgreSQL persistence, OpenAPI 3.1 documentation, and a local Desktop Control Center.
 
-> TrustLedger is a reference implementation. It is not a complete identity provider, a production security certification, or a compliance guarantee. Integrating it does not by itself establish SOC 2, ISO 27001, HIPAA, or other compliance.
+> **Scope Notice:** TrustLedger is a security engineering platform and reference implementation. Hash chaining provides cryptographic **tamper evidence**, not absolute physical immutability against a privileged database administrator who controls the entire storage boundary—always pair hash chains with external signed checkpoints (`CheckpointManager`) in WORM storage. Integration of this library does not by itself certify an application for SOC 2, ISO 27001, or HIPAA.
 
-## Features
+## Key Capabilities
 
-- **Identity integration:** Express middleware accepts principal and tenant resolvers from the host service. Missing identity configuration fails closed to an anonymous principal with no roles.
-- **RBAC and ABAC:** role inheritance, explicit deny rules, attribute conditions, hybrid authorization, and tenant isolation.
-- **Tamper-evident audit trails:** deterministic canonical JSON and SHA-256 predecessor links, with verification for modified, missing, inserted, or reordered events.
-- **Privacy-aware logging:** recursive masking and pseudonymization of sensitive audit payload fields.
-- **Storage adapters:** in-memory and PostgreSQL stores for the middleware, plus an atomic local file snapshot store for the desktop demo.
-- **Developer tools:** a reference Express app, audit verification and tamper commands, benchmarks, tests, and Docker Compose configuration.
+- **Identity & Auth Boundaries**: Fail-closed `identityMiddleware` with built-in constant-time `createJwtIdentityAdapter` (strict HS256 JWT verification rejecting `alg: none` and expired tokens) and `createApiKeyIdentityAdapter`, header sanitization against CRLF injection, and hard production blocks on demo identity flags.
+- **Hybrid RBAC & ABAC**: Role inheritance with cycle prevention, explicit `!` deny semantics, tenant-bound role resolution, prototype-safe ABAC path evaluation, ReDoS-guarded regex matching, real IPv4 CIDR matching (`192.168.1.0/24`), time windows, and bounded LRU decision caching.
+- **Tamper-Evident Audit Chains**: RFC-8785-style canonical JSON serialization, atomic per-tenant chain updates (`pg_advisory_xact_lock` + `FOR UPDATE` + monotonic `sequence_number`), tail-truncation & full-wipe detection, and HMAC-SHA256 signed checkpoints.
+- **Privacy-Aware Masking**: Recursive redaction of secrets, DB connection string passwords, bearer tokens, JWTs, SSNs, credit card PANs (preserving last 4), deterministic HMAC pseudonymization, and fail-closed redaction on errors.
+- **Backend & Desktop Control Center**: Express reference API with OpenAPI 3.1 (`/openapi.json`, `/docs`), pagination/filtering, tenant/role/policy/checkpoint endpoints, and an XSS-safe local Desktop Dashboard (`desktop-app`).
 
-## Requirements
+## Architecture
 
-- Node.js 20 or later
-- npm
-- Docker Compose only if you want to run the bundled PostgreSQL and reference-app services
+```text
+Incoming Request
+  -> Security Headers & Sanitized Request/Correlation IDs
+  -> Identity Adapter (HS256 JWT / API Key / Fail-Closed Anonymous)
+  -> Hybrid Authorization Engine (Tenant Isolation + RBAC + ABAC)
+  -> Validated Endpoint Handler
+  -> DataMasker (Redact / PAN Last-4 / HMAC Pseudonymize)
+  -> Canonical JSON (RFC-8785) + SHA-256 Chain Link
+  -> Atomic Per-Tenant Lock (Memory Mutex or PostgreSQL Advisory Lock + Sequence)
+  -> AuditChainVerifier + Signed Checkpoints + Desktop Control Center
+```
 
-## Install and verify
+See [Architecture Overview](docs/architecture.md), [Threat Model](docs/threat-model.md), [Policy Specification](docs/policy-specification.md), [API Examples](docs/api-examples.md), [Deployment Guide](docs/deployment.md), and [Demo Guide](docs/demo-guide.md).
+
+## Quick Start
+
+Requirements: Node.js 20+ and npm (PostgreSQL 16+ optional for persistent storage).
 
 ```bash
-git clone https://github.com/arnavpanedy-coder0081/TrustLedger.git
-cd TrustLedger
 npm ci
 npm run typecheck
 npm run build
@@ -35,63 +44,49 @@ npm test
 npm run tamper-test
 ```
 
-Run the local benchmark with `npm run benchmark`. It measures the in-memory store; results depend on the machine and are not PostgreSQL performance claims.
-
-The reference Express app runs with in-memory audit storage by default:
+Run the Express reference API (with OpenAPI docs at `http://localhost:3000/docs`):
 
 ```bash
-npm run start:example
+JWT_SECRET=dev-only-jwt-secret-at-least-32-chars npm run start:example
 ```
 
-Its sample header identities are disabled by default. For local experimentation only, enable them with `ALLOW_INSECURE_DEMO_IDENTITY=true`. **Never enable this option in a deployed environment.** The `x-user-*` and `x-tenant-*` headers are caller-controlled and are not authentication credentials. Production integrations must provide identity and tenant resolvers backed by verified credentials.
-
-## Desktop demo
-
-The desktop demo uses a loopback-only HTTP server and stores its audit snapshot locally. On Windows, the default file is `%LOCALAPPDATA%\TrustLedger\audit-events.json`; `TRUSTLEDGER_DATA_FILE` overrides the location.
-
-Build the standalone Windows executable with:
+Run the Desktop Control Center (`http://127.0.0.1:4200`):
 
 ```bash
-npm run build:exe
+npx tsx desktop-app/src/server.ts
 ```
 
-This is a separate packaging path. The regular `npm run build` and `npm run typecheck` configurations do **not** include `desktop-app`. The packaging script also attempts to copy the executable to a fixed OneDrive Desktop path belonging to its original author. Review or edit `scripts/build-exe.js` before running it on another machine. The desktop snapshot is local storage, not an independently protected or immutable backup.
+> **Never enable `ALLOW_INSECURE_DEMO_IDENTITY=true` in production.** The Express server throws a `ConfigurationError` and refuses to start if demo identity headers are enabled when `NODE_ENV=production`.
 
-## PostgreSQL and Docker
-
-The PostgreSQL adapter uses parameterized queries and transactions, with transaction-level advisory locks to serialize writes per tenant. To build the image and start PostgreSQL plus the reference Express app:
+## PostgreSQL & Docker
 
 ```bash
-docker compose up --build
+cp .env.example .env
+# Edit .env with strong credentials and secrets
+docker compose up --build -d
 ```
 
-The Compose setup exposes PostgreSQL on port 5432 and the app on port 3000. It uses the example database credentials `postgres/postgres`, which are for local development only. Replace them and review network exposure before using a similar setup beyond a local machine. The named PostgreSQL volume persists data; `docker compose down` stops the services and preserves that volume.
+To run the live PostgreSQL persistence & concurrency test suite locally:
 
-For a local app run, set `DATABASE_URL` to a PostgreSQL connection string and start the reference server. It applies the schema migrations at startup. Example PowerShell syntax:
-
-```powershell
-$env:DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/role_audit_db'
-npm run start:example
+```bash
+DATABASE_URL=postgresql://postgres:your_password@localhost:5432/role_audit_db npm test
 ```
 
-Hash chaining provides tamper evidence, not absolute immutability. A database administrator who can rewrite the full chain and its stored head can recompute hashes. For stronger assurance, export signed checkpoints to independently controlled storage and restrict database write access. See [SECURITY.md](SECURITY.md) and the [threat model](docs/threat-model.md).
-
-## Verification coverage and limitations
-
-GitHub Actions builds and runs unit and integration tests, tamper scenarios, and benchmarks on Node.js 20 and 22. It runs live PostgreSQL tests against its service: the tests verify a persisted hash chain, detect a changed database row, and exercise concurrent writers through independent database pools. A separate mocked-client test checks stale-head rejection. On Node.js 22, CI also builds the Docker image and starts the reference app against PostgreSQL. Locally, the live database tests run only when `DATABASE_URL` is set. The workflow does not run `npm run typecheck`; run that command locally as part of verification.
-
-The desktop UI is a demonstration, not a multi-user or remote-access service. Keep it local. Anyone who can modify its local files can rewrite the file snapshot. Hash chains without an independently retained checkpoint cannot prove the original data after a complete database rewrite. The Express example's optional header identity mode is insecure and must not be deployed.
-
-## Project layout
+## Project Layout
 
 ```text
-desktop-app/              Local audit viewer and demo server
-packages/                 Core, policy, middleware, masking, and storage workspaces
-examples/                 Express reference application
-cli/                      Verification, tamper, and benchmark commands
-migrations/               PostgreSQL schema migrations
-tests/                    Unit, integration, and regression tests
-docs/                     Architecture, policy, threat model, and verification guides
+packages/core/        Types, canonicalJson, SHA-256/JWT crypto, StructuredLogger, validators
+packages/rbac/        RBAC engine, role inheritance, explicit deny, tenant role bindings
+packages/abac/        ABAC engine, CIDR/regex/timeWindow operators, AuthorizationEngine
+packages/masking/     DataMasker for PII/secrets redaction and HMAC pseudonymization
+packages/audit/       AuditChainEngine, AuditChainVerifier, CheckpointManager, Express middleware
+packages/postgres/    PostgresAuditStore with tracked migrations and atomic chain locking
+desktop-app/          Local security dashboard & tamper lab UI + HTTP server
+examples/             Express reference app with OpenAPI 3.1 specification and /docs
+cli/                  CLI for verify, tamper-test, and benchmark commands
+migrations/           PostgreSQL SQL migrations (001 through 004)
+tests/                Unit, security regression, API, desktop, concurrency & PG test suites
+docs/                 Architecture, threat model, policy spec, API examples, deployment, demo guide
 ```
 
 ## License

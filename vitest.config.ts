@@ -2,6 +2,19 @@ import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 
 export default defineConfig({
+  plugins: [
+    {
+      name: 'raw-html-loader',
+      transform(code, id) {
+        if (id.endsWith('.html')) {
+          return {
+            code: `export default ${JSON.stringify(code)};`,
+            map: null
+          };
+        }
+      }
+    }
+  ],
   resolve: {
     alias: {
       '@role-audit/core': path.resolve(__dirname, 'packages/core/src/index.ts'),

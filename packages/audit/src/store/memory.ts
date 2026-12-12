@@ -1,8 +1,10 @@
 import type {
   AuditEvent,
+  AuditEventQueryOptions,
   AuditChainHead,
   AuditCheckpoint,
   AuditStore,
+  PaginatedAuditEvents,
   VerificationResult
 } from '@role-audit/core';
 
@@ -42,21 +44,28 @@ export class MemoryAuditStore implements AuditStore {
     this.chainHeads.set(event.tenant_id, newHead);
   }
 
+  public async appendEventAtomic(
+    tenantId: string,
+    buildEvent: (previousHash: string, sequenceNumber: number) => AuditEvent
+  ): Promise<AuditEvent> {
+    const release = await this.acquireTenantLock(tenantId);
+    try {
+      const currentHead = this.chainHeads.get(tenantId);
+      const previousHash = currentHead ? currentHead.last_hash : '0'.repeat(64);
+      const sequenceNumber = (currentHead ? currentHead.event_count : 0) + 1;
+      const event = buildEvent(previousHash, sequenceNumber);
+      await this.appendEvent(event);
+      return event;
+    } finally {
+      release();
+    }
+  }
+
   public async getChainHead(tenantId: string): Promise<AuditChainHead | null> {
     return this.chainHeads.get(tenantId) || null;
   }
 
-  public async getEvents(
-    tenantId: string,
-    options?: {
-      fromTimestamp?: string;
-      toTimestamp?: string;
-      limit?: number;
-      offset?: number;
-      ascending?: boolean;
-      sortByTimestamp?: boolean;
-    }
-  ): Promise<AuditEvent[]> {
+  private filterEvents(tenantId: string, options?: AuditEventQueryOptions): AuditEvent[] {
     let list = this.events.filter((e) => e.tenant_id === tenantId || tenantId === '*');
 
     if (options?.fromTimestamp) {
@@ -65,19 +74,67 @@ export class MemoryAuditStore implements AuditStore {
     if (options?.toTimestamp) {
       list = list.filter((e) => e.timestamp <= options.toTimestamp!);
     }
+    if (options?.principalId) {
+      list = list.filter((e) => e.principal_id === options.principalId);
+    }
+    if (options?.action) {
+      list = list.filter((e) => e.action === options.action);
+    }
+    if (options?.decision) {
+      list = list.filter((e) => e.decision === options.decision);
+    }
+    if (options?.resourceType) {
+      list = list.filter((e) => e.resource_type === options.resourceType);
+    }
+    if (options?.search && options.search.trim()) {
+      const q = options.search.trim().toLowerCase();
+      list = list.filter(
+        (e) =>
+          e.audit_id.toLowerCase().includes(q) ||
+          e.principal_id.toLowerCase().includes(q) ||
+          e.action.toLowerCase().includes(q) ||
+          e.resource_type.toLowerCase().includes(q) ||
+          (e.resource_id && e.resource_id.toLowerCase().includes(q)) ||
+          (e.masked_payload && JSON.stringify(e.masked_payload).toLowerCase().includes(q))
+      );
+    }
 
-    // By default, preserves append / storage sequence to detect tampering
     if (options?.sortByTimestamp) {
       const ascending = options?.ascending ?? true;
       list = [...list].sort((a, b) => {
         if (a.timestamp === b.timestamp) return 0;
         return ascending ? (a.timestamp < b.timestamp ? -1 : 1) : a.timestamp > b.timestamp ? -1 : 1;
       });
+    } else if (options?.ascending === false) {
+      list = [...list].reverse();
     }
 
+    return list;
+  }
+
+  public async getEvents(
+    tenantId: string,
+    options?: AuditEventQueryOptions
+  ): Promise<AuditEvent[]> {
+    const list = this.filterEvents(tenantId, options);
     const offset = options?.offset ?? 0;
     const limit = options?.limit ?? list.length;
     return list.slice(offset, offset + limit);
+  }
+
+  public async queryEvents(
+    tenantId: string,
+    options?: AuditEventQueryOptions
+  ): Promise<PaginatedAuditEvents> {
+    const list = this.filterEvents(tenantId, options);
+    const offset = options?.offset ?? 0;
+    const limit = options?.limit ?? 50;
+    return {
+      events: list.slice(offset, offset + limit),
+      total: list.length,
+      limit,
+      offset
+    };
   }
 
   public async getEventById(auditId: string): Promise<AuditEvent | null> {
@@ -100,11 +157,27 @@ export class MemoryAuditStore implements AuditStore {
   public async getLatestCheckpoint(tenantId: string): Promise<AuditCheckpoint | null> {
     const list = this.checkpoints.get(tenantId);
     if (!list || list.length === 0) return null;
-    return list[list.length - 1];
+    return list[list.length - 1] ?? null;
+  }
+
+  public async getCheckpoints(tenantId: string, limit = 25): Promise<AuditCheckpoint[]> {
+    const list =
+      tenantId === '*'
+        ? Array.from(this.checkpoints.values()).flat()
+        : this.checkpoints.get(tenantId) || [];
+    return list.slice(-limit).reverse();
   }
 
   public async recordVerificationRun(run: VerificationResult): Promise<void> {
     this.verificationRuns.push(run);
+  }
+
+  public async getVerificationRuns(tenantId: string, limit = 25): Promise<VerificationResult[]> {
+    const filtered =
+      tenantId === '*'
+        ? this.verificationRuns
+        : this.verificationRuns.filter((r) => r.tenant_id === tenantId);
+    return filtered.slice(-limit).reverse();
   }
 
   public getRawEvents(): AuditEvent[] {

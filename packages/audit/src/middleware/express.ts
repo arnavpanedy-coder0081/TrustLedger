@@ -5,8 +5,13 @@ import {
   type TenantContext,
   type Decision,
   type ResourceContext,
+  AuthenticationError,
   generateUuid,
-  defaultMetrics
+  defaultMetrics,
+  defaultLogger,
+  sanitizeHeaderValue,
+  verifyHs256Jwt,
+  timingSafeEqualString
 } from '@role-audit/core';
 import { AuthorizationEngine } from '@role-audit/abac';
 import { AuditChainEngine } from '../engine/chain.js';
@@ -28,13 +33,113 @@ export interface IdentityAdapterOptions {
   resolvePrincipal?: (req: Request) => Promise<Principal | null> | Principal | null;
   resolveTenant?: (req: Request) => Promise<TenantContext | null> | TenantContext | null;
   defaultTenantId?: string;
+  requireAuthentication?: boolean;
+}
+
+export interface JwtIdentityOptions {
+  secret: string;
+  issuer?: string;
+  audience?: string;
+  allowAnonymousWithoutToken?: boolean;
+}
+
+/**
+ * Builds a trusted HS256 JWT identity + tenant resolver for production Express apps.
+ * If an Authorization Bearer token is present and invalid, throws AuthenticationError (401).
+ */
+export function createJwtIdentityAdapter(options: JwtIdentityOptions): IdentityAdapterOptions {
+  const resolveClaims = (req: Request) => {
+    const authHeader = req.headers['authorization'];
+    if (!authHeader || typeof authHeader !== 'string') {
+      if (options.allowAnonymousWithoutToken) {
+        return null;
+      }
+      throw new AuthenticationError('Missing Authorization header');
+    }
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (!match || !match[1]) {
+      throw new AuthenticationError('Authorization header must use Bearer scheme');
+    }
+    try {
+      return verifyHs256Jwt(match[1], {
+        secret: options.secret,
+        issuer: options.issuer,
+        audience: options.audience
+      });
+    } catch (err: any) {
+      throw new AuthenticationError(err?.message || 'Invalid or expired bearer token');
+    }
+  };
+
+  return {
+    requireAuthentication: !options.allowAnonymousWithoutToken,
+    resolvePrincipal: (req) => {
+      const claims = resolveClaims(req);
+      if (!claims) return null;
+      const tenantId = (claims.tenantId || claims.tid) as string | undefined;
+      return {
+        id: claims.sub,
+        type: claims.type || 'human',
+        roles: Array.isArray(claims.roles) ? claims.roles : [],
+        tenantId,
+        email: typeof claims.email === 'string' ? claims.email : undefined,
+        name: typeof claims.name === 'string' ? claims.name : undefined,
+        attributes: claims.attributes && typeof claims.attributes === 'object' ? claims.attributes : undefined
+      };
+    },
+    resolveTenant: (req) => {
+      const claims = resolveClaims(req);
+      if (!claims) return null;
+      const tenantId = (claims.tenantId || claims.tid || 'default-tenant') as string;
+      return {
+        tenantId,
+        status: 'active'
+      };
+    }
+  };
+}
+
+export interface ApiKeyIdentityEntry {
+  apiKey: string;
+  principal: Principal;
+  tenant: TenantContext;
+}
+
+/**
+ * Builds a constant-time API key resolver for service-to-service integrations.
+ */
+export function createApiKeyIdentityAdapter(
+  entries: ApiKeyIdentityEntry[],
+  options: { headerName?: string; allowAnonymousWithoutKey?: boolean } = {}
+): IdentityAdapterOptions {
+  const headerName = (options.headerName || 'x-api-key').toLowerCase();
+
+  const findEntry = (req: Request): ApiKeyIdentityEntry | null => {
+    const raw = req.headers[headerName];
+    if (!raw || typeof raw !== 'string') {
+      if (options.allowAnonymousWithoutKey) return null;
+      throw new AuthenticationError(`Missing ${headerName} credential`);
+    }
+    for (const entry of entries) {
+      if (timingSafeEqualString(raw.trim(), entry.apiKey)) {
+        return entry;
+      }
+    }
+    throw new AuthenticationError('Invalid API key');
+  };
+
+  return {
+    requireAuthentication: !options.allowAnonymousWithoutKey,
+    resolvePrincipal: (req) => findEntry(req)?.principal ?? null,
+    resolveTenant: (req) => findEntry(req)?.tenant ?? null
+  };
 }
 
 export function identityMiddleware(options: IdentityAdapterOptions = {}): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const requestId = (req.headers['x-request-id'] as string) || generateUuid();
-      const correlationId = (req.headers['x-correlation-id'] as string) || requestId;
+      const requestId = sanitizeHeaderValue(req.headers['x-request-id']) || generateUuid();
+      const correlationId = sanitizeHeaderValue(req.headers['x-correlation-id']) || requestId;
       res.setHeader('x-request-id', requestId);
       res.setHeader('x-correlation-id', correlationId);
 
@@ -60,8 +165,17 @@ export function identityMiddleware(options: IdentityAdapterOptions = {}): Reques
           id: 'anonymous',
           type: 'anonymous',
           roles: [],
-          tenantId: tenant?.tenantId,
+          tenantId: tenant?.tenantId
         };
+      }
+
+      if (options.requireAuthentication && (!principal || principal.type === 'anonymous')) {
+        res.status(401).json({
+          error: 'AUTHENTICATION_REQUIRED',
+          message: 'Authentication credentials are required',
+          requestId
+        });
+        return;
       }
 
       req.securityContext = {
@@ -71,18 +185,25 @@ export function identityMiddleware(options: IdentityAdapterOptions = {}): Reques
           roles: []
         },
         tenant: tenant || {
-          tenantId: 'default-tenant',
+          tenantId: options.defaultTenantId || 'default-tenant',
           status: 'active'
         },
         requestId,
         correlationId,
         ip: req.ip || req.socket.remoteAddress,
-        userAgent: req.headers['user-agent'],
+        userAgent: sanitizeHeaderValue(req.headers['user-agent'], 256),
         timestamp: new Date().toISOString()
       };
 
       next();
     } catch (err) {
+      if (err instanceof AuthenticationError) {
+        res.status(401).json({
+          error: err.code,
+          message: err.message
+        });
+        return;
+      }
       next(err);
     }
   };
@@ -93,6 +214,8 @@ export interface AuthorizeOptions {
   resource: string | ((req: Request) => ResourceContext);
   authzEngine: AuthorizationEngine;
   auditEngine?: AuditChainEngine;
+  requireAuthenticated?: boolean;
+  exposeDecisionTraces?: boolean;
 }
 
 /**
@@ -103,6 +226,15 @@ export function authorize(options: AuthorizeOptions): RequestHandler {
     const secCtx = req.securityContext;
     if (!secCtx) {
       res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Identity context missing' });
+      return;
+    }
+
+    if (options.requireAuthenticated && secCtx.principal.type === 'anonymous') {
+      res.status(401).json({
+        error: 'AUTHENTICATION_REQUIRED',
+        message: 'Authenticated principal required for this operation',
+        requestId: secCtx.requestId
+      });
       return;
     }
 
@@ -164,14 +296,21 @@ export function authorize(options: AuthorizeOptions): RequestHandler {
             traces: decision.traces,
             matchedConditions: decision.matchedConditions
           }
-        }).catch((err) => console.error('Failed to log audit on denial:', err));
+        }).catch((err) => {
+          defaultLogger.error('Failed to log audit event on authorization denial', {
+            tenantId: secCtx.tenant.tenantId,
+            correlationId: secCtx.correlationId,
+            error: err
+          });
+        });
       }
 
+      const exposeTraces = options.exposeDecisionTraces ?? (process.env.NODE_ENV !== 'production');
       res.status(403).json({
         error: 'FORBIDDEN',
-        message: decision.reason,
-        policyId: decision.policyId,
-        traces: decision.traces
+        message: exposeTraces ? decision.reason : 'Access denied by authorization policy',
+        requestId: secCtx.requestId,
+        ...(exposeTraces ? { policyId: decision.policyId, traces: decision.traces } : {})
       });
       return;
     }
@@ -185,6 +324,7 @@ export interface AuditMiddlewareOptions {
   auditEngine: AuditChainEngine;
   resolvePayload?: (req: Request, res: Response) => Record<string, unknown> | null;
   includeRequestBody?: boolean;
+  onAuditFailure?: (err: unknown, req: Request) => void;
 }
 
 /**
@@ -215,7 +355,7 @@ export function auditMiddleware(options: AuditMiddlewareOptions): RequestHandler
         payload = options.resolvePayload(req, res);
       } else if (req.auditPayload) {
         payload = req.auditPayload;
-      } else if (options.includeRequestBody && req.body && Object.keys(req.body).length > 0) {
+      } else if (options.includeRequestBody && req.body && typeof req.body === 'object' && Object.keys(req.body).length > 0) {
         payload = { body: req.body };
       }
 
@@ -241,7 +381,15 @@ export function auditMiddleware(options: AuditMiddlewareOptions): RequestHandler
         },
         payload
       }).catch((err) => {
-        console.error('Audit persistence failure in interceptor:', err);
+        if (options.onAuditFailure) {
+          options.onAuditFailure(err, req);
+        } else {
+          defaultLogger.error('Audit persistence failure in interceptor', {
+            tenantId: secCtx.tenant.tenantId,
+            correlationId: secCtx.correlationId,
+            error: err
+          });
+        }
       });
     });
 
